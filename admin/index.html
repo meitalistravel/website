@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>חדר הבקרה | Meital'is Travel</title>
+<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="same-origin">
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../img/icon-180.png">
+<link rel="stylesheet" href="../css/site.css"><link rel="stylesheet" href="../css/admin.css">
+<script src="../js/a11y.js"></script>
+</head>
+<body class="adm">
+<main id="main">
+  <p id="demo" class="demo" hidden>מצב הדגמה על המחשב הזה: כל אימייל וסיסמה נכנסים, והשינויים נשמרים רק בדפדפן הזה.</p>
+
+  <section id="login" class="login" hidden>
+    <img src="../img/icon.svg" alt="" width="72" height="72">
+    <h1>חדר הבקרה</h1><p>ניהול הדילים של Meital'is Travel</p>
+    <form id="login-form" class="quiz">
+      <label class="f"><span>אימייל</span><input name="email" type="email" autocomplete="username" dir="ltr" required></label>
+      <label class="f"><span>סיסמה</span><input name="password" type="password" autocomplete="current-password" dir="ltr" required></label>
+      <p class="quiz__err" role="alert"></p>
+      <button class="btn">כניסה</button>
+      <button type="button" class="link" id="forgot">שכחתי סיסמה</button>
+    </form>
+    <a class="link" href="../">חזרה לאתר</a>
+  </section>
+
+  <section id="newpass" class="login" hidden>
+    <h1>סיסמה חדשה</h1>
+    <form id="newpass-form" class="quiz">
+      <label class="f"><span>סיסמה חדשה, לפחות 10 תווים</span><input name="password" type="password" autocomplete="new-password" minlength="10" dir="ltr" required></label>
+      <p class="quiz__err" role="alert"></p><button class="btn">שמירה וכניסה</button>
+    </form>
+  </section>
+
+  <section id="panel" hidden>
+    <header class="bar"><h1>הדילים שלי</h1><div><a class="link" href="../" target="_blank">צפייה באתר</a><button class="link" id="logout" type="button">יציאה</button></div></header>
+    <p id="toast" class="toast" role="status"></p>
+    <button class="btn add" id="add" type="button">+ דיל חדש</button>
+    <ul id="rows" class="rows"></ul>
+  </section>
+</main>
+
+<dialog class="modal" id="editor" aria-labelledby="ed-title">
+  <form id="deal-form" class="quiz ed" novalidate>
+    <h2 id="ed-title"></h2>
+    <label class="f"><span>שם הדיל *</span><input name="title" maxlength="90" placeholder="למשל: סוף שבוע באתונה"></label>
+    <div class="up"><div id="preview" class="up__img"></div><div><label class="btn btn--ghost up__btn">בחירת תמונה<input type="file" id="file" accept="image/*"></label><button type="button" class="link" id="noimg">הסרת התמונה</button><p>אפשר להעלות את הפוסטר של הדיל. מומלץ תמונה לגובה.</p></div></div>
+    <div class="two"><label class="f"><span>תאריך יציאה</span><input name="start_date" type="date"></label><label class="f"><span>תאריך חזרה</span><input name="end_date" type="date"></label></div>
+    <div class="two"><label class="f"><span>מחיר (ריק = "מחיר אישי")</span><input name="price" type="number" inputmode="decimal" min="0" step="any" dir="ltr"></label><label class="f"><span>מטבע</span><select name="currency"><option value="ILS">₪ שקל</option><option value="USD">$ דולר</option><option value="EUR">€ אירו</option></select></label></div>
+    <label class="f"><span>הערה למחיר</span><input name="price_note" maxlength="60" placeholder="לאדם בהרכב זוגי"></label>
+    <label class="f"><span>מה כלול (כל פריט בשורה נפרדת)</span><textarea name="includes" rows="4"></textarea></label>
+    <label class="f"><span>פרטים נוספים</span><textarea name="description" rows="4" maxlength="3000"></textarea></label>
+    <div class="two"><label class="f"><span>תווית על הכרטיס</span><input name="badge" maxlength="24" placeholder="מקומות אחרונים"></label><label class="f"><span>להציג עד תאריך (כולל)</span><input name="expires_on" type="date"></label></div>
+    <label class="switch"><input type="checkbox" name="is_active"><span></span>הדיל מוצג באתר</label>
+    <p class="quiz__err" role="alert"></p>
+    <div class="quiz__nav ed__nav"><button class="btn" id="save">שמירה</button><button type="button" class="btn btn--ghost" id="cancel">ביטול</button></div>
+  </form>
+</dialog>
+<dialog class="modal ask" id="ask" aria-labelledby="ask-t"><div class="ed"><h2 id="ask-t">למחוק את הדיל?</h2><p id="ask-p"></p><div class="quiz__nav"><button class="btn danger" id="ask-yes" type="button">מחיקה</button><button class="btn btn--ghost" id="ask-no" type="button">ביטול</button></div></div></dialog>
+
+<script src="../js/config.js"></script><script src="../js/vendor/supabase.js"></script><script src="../js/api.js"></script><script src="../js/admin.js"></script>
+</body>
+</html>

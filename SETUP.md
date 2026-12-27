@@ -1,0 +1,35 @@
+# Meital'is Travel: going live
+
+The site is plain files. No build step, no monthly cost.
+
+## 1. Database (Supabase, about 5 minutes)
+1. Sign up at supabase.com with Meital's email (free plan) and create a project. Region: Frankfurt (closest to Israel).
+2. **SQL Editor** > paste all of `supabase/setup.sql` > Run. This creates the deals table, the image storage and the first two deals.
+3. **Authentication > Users > Add user > Create new user**: Meital's email and a strong password. Tick "Auto Confirm User".
+4. **SQL Editor** > paste `supabase/make-admin.sql`, put her email in it > Run. It must return one row.
+5. **Authentication > Sign In / Providers**: turn off "Allow new users to sign up".
+6. **Authentication > URL Configuration**: Site URL `https://meitalistravel.com`, Redirect URL `https://meitalistravel.com/admin/` (needed for "forgot password").
+7. **Project Settings > API Keys**: copy the project URL and the **publishable** key into `js/config.js`. Never put the secret / service_role key in this folder.
+
+## 2. GitHub Pages
+1. On Meital's GitHub account create a public repository and push the contents of this folder to `main`.
+2. **Settings > Pages**: deploy from branch `main`, folder `/ (root)`. Custom domain: `meitalistravel.com`.
+
+## 3. Domain DNS (where the domain was bought)
+| Type | Name | Value |
+|---|---|---|
+| A | @ | 185.199.108.153 |
+| A | @ | 185.199.109.153 |
+| A | @ | 185.199.110.153 |
+| A | @ | 185.199.111.153 |
+| CNAME | www | `<github-username>.github.io` |
+
+When the DNS check passes, tick **Enforce HTTPS**.
+
+## Control room
+`https://meitalistravel.com/admin/` (also linked at the bottom of the site).
+
+Free Supabase projects pause after about a week with no activity. Every visit to the site counts as activity. If deals ever stop loading, open the Supabase dashboard and press "Restore project".
+
+## Try it on this computer
+`npx serve` in this folder, then open the address it prints. Until `js/config.js` is filled in, the control room runs in demo mode on localhost only: any email and password work, and changes stay in that browser.

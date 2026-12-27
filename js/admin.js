@@ -1,0 +1,147 @@
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); }, esc = MT.esc;
+  var sb = MT.live ? supabase.createClient(MT.url, window.MT_CONFIG.supabaseKey) : null;
+  var form = $('#deal-form'), editor = $('#editor'), ask = $('#ask'), deals = [], cur = null, pic = { url: '', blob: null };
+  $('#demo').hidden = !MT.demo;
+
+  function show(id) { ['login', 'newpass', 'panel'].forEach(function (s) { $('#' + s).hidden = s !== id; }); }
+  function toast(t, bad) { var e = $('#toast'); e.textContent = t; e.classList.toggle('bad', !!bad); if (bad) scrollTo(0, 0); }
+  function must(r) { if (r.error) throw r.error; return r.data; }
+  function why(e) {
+    var m = (e && e.message) || '';
+    if (/fetch|network/i.test(m)) return 'אין חיבור לשרת. בדקי את האינטרנט ונסי שוב.';
+    if (/jwt|expired|session/i.test(m)) return 'פג תוקף הכניסה. צאי והיכנסי שוב.';
+    if (/row-level|policy|permission/i.test(m)) return 'למשתמש הזה אין הרשאת ניהול.';
+    return 'משהו השתבש. נסי שוב בעוד רגע.';
+  }
+
+  /* ---- שמירת נתונים ---- */
+  var db = MT.demo ? {
+    all: async function () { return MT.demoAll(); },
+    save: async function (d) { var l = MT.demoAll(), i = l.findIndex(function (x) { return x.id === d.id; }); if (i < 0) l.push(Object.assign({ id: 'demo-' + Date.now() }, d)); else l[i] = Object.assign({}, l[i], d); MT.demoSave(l); },
+    del: async function (d) { MT.demoSave(MT.demoAll().filter(function (x) { return x.id !== d.id; })); },
+    upload: function (b) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsDataURL(b); }); },
+    drop: async function () {}
+  } : {
+    all: async function () { return must(await sb.from('deals').select('*')); },
+    save: async function (d) {
+      var v = Object.assign({}, d); delete v.id;
+      var r = must(await (d.id ? sb.from('deals').update(v).eq('id', d.id) : sb.from('deals').insert(v)).select('id'));
+      if (!r.length) throw new Error('permission');
+    },
+    del: async function (d) { if (!must(await sb.from('deals').delete().eq('id', d.id).select('id')).length) throw new Error('permission'); },
+    upload: async function (b) { var n = crypto.randomUUID() + (b.type === 'image/webp' ? '.webp' : '.jpg'); must(await sb.storage.from('deals').upload(n, b, { contentType: b.type, cacheControl: '31536000' })); return sb.storage.from('deals').getPublicUrl(n).data.publicUrl; },
+    drop: async function (u) { var p = String(u || '').split('/storage/v1/object/public/deals/')[1]; if (p) await sb.storage.from('deals').remove([p]); }
+  };
+
+  /* ---- כניסה ---- */
+  async function enter() {
+    if (sb) {
+      var ok = await sb.rpc('is_admin');
+      if (ok.error || ok.data !== true) { await sb.auth.signOut(); show('login'); $('#login .quiz__err').textContent = ok.error ? why(ok.error) : 'למשתמש הזה אין הרשאת ניהול.'; return; }
+    }
+    show('panel'); await load();
+  }
+  $('#login-form').onsubmit = async function (e) {
+    e.preventDefault(); var f = e.target, err = $('.quiz__err', f), b = $('.btn', f); err.textContent = '';
+    if (MT.demo) { sessionStorage.setItem('mt_demo_in', '1'); return enter(); }
+    if (!sb) { err.textContent = 'האתר עדיין לא חובר למסד הנתונים (ראו SETUP.md).'; return; }
+    b.disabled = true;
+    try {
+      var r = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.password.value });
+      if (r.error) err.textContent = r.error.status === 400 ? 'האימייל או הסיסמה לא נכונים.' : r.error.status === 429 ? 'יותר מדי ניסיונות. נסי שוב בעוד כמה דקות.' : why(r.error);
+      else { f.reset(); await enter(); }
+    } finally { b.disabled = false; }
+  };
+  $('#forgot').onclick = async function () {
+    var f = $('#login-form'), err = $('.quiz__err', f);
+    if (!f.email.reportValidity()) return;
+    if (!sb) { err.textContent = 'איפוס סיסמה פועל רק באתר המחובר.'; return; }
+    var r = await sb.auth.resetPasswordForEmail(f.email.value.trim(), { redirectTo: location.origin + location.pathname });
+    err.textContent = r.error ? why(r.error) : 'אם הכתובת רשומה, נשלח אליה קישור לבחירת סיסמה חדשה.';
+  };
+  $('#newpass-form').onsubmit = async function (e) {
+    e.preventDefault(); var r = await sb.auth.updateUser({ password: e.target.password.value });
+    if (r.error) $('.quiz__err', e.target).textContent = 'הסיסמה לא נשמרה. בחרי סיסמה אחרת, ארוכה יותר.'; else { history.replaceState(null, '', location.pathname); enter(); }
+  };
+  $('#logout').onclick = async function () { sessionStorage.removeItem('mt_demo_in'); if (sb) await sb.auth.signOut(); deals = []; $('#rows').innerHTML = ''; show('login'); };
+
+  /* ---- רשימה ---- */
+  async function load() {
+    try { deals = (await db.all()).sort(function (a, b) { return a.sort_order - b.sort_order || String(b.created_at).localeCompare(String(a.created_at)); }); draw(); }
+    catch (e) { toast(why(e), true); }
+  }
+  function draw() {
+    $('#rows').innerHTML = deals.length ? deals.map(function (d, i) {
+      var u = MT.img(d.image_url, '../'), v = MT.visible(d), st = v ? 'מוצג באתר' : d.is_active ? 'הסתיים, לא מוצג' : 'מוסתר';
+      return '<li class="row' + (v ? '' : ' off') + '">' + (u ? '<img src="' + esc(u) + '" alt="">' : '<div class="ph"></div>') + '<div><h2>' + esc(d.title) + '</h2><p>' + [MT.dates(d), MT.price(d)].filter(Boolean).map(function (x) { return '<bdi>' + x + '</bdi>'; }).join(' | ') + '</p><p class="st' + (v ? '' : ' no') + '">' + st + '</p></div>' +
+        '<div class="acts" data-i="' + i + '"><button data-a="edit">עריכה</button><button data-a="toggle">' + (d.is_active ? 'הסתרה' : 'הצגה') + '</button><button data-a="up" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>↑</button><button data-a="down" aria-label="הזזה למטה"' + (i < deals.length - 1 ? '' : ' disabled') + '>↓</button><button data-a="del" class="del">מחיקה</button></div></li>';
+    }).join('') : '<li class="row"><p style="grid-column:1/-1">אין עדיין דילים. לחצי על "דיל חדש" כדי להוסיף את הראשון.</p></li>';
+  }
+  $('#rows').onclick = async function (e) {
+    var b = e.target.closest('button'); if (!b) return; var i = +b.parentNode.dataset.i, d = deals[i], a = b.dataset.a;
+    if (a === 'edit') return edit(d);
+    if (a === 'del') { cur = d; $('#ask-p').textContent = '"' + d.title + '" יימחק לצמיתות ואי אפשר לשחזר אותו. כדי להוריד אותו רק זמנית, אפשר ללחוץ "הסתרה".'; return ask.showModal(); }
+    b.disabled = true;
+    try {
+      if (a === 'toggle') { await db.save({ id: d.id, is_active: !d.is_active }); toast(d.is_active ? 'הדיל הוסתר מהאתר' : 'הדיל מוצג באתר'); }
+      else {
+        var j = a === 'up' ? i - 1 : i + 1, l = deals.slice(); l[i] = l[j]; l[j] = d;
+        for (var k = 0; k < l.length; k++) if (l[k].sort_order !== k + 1) await db.save({ id: l[k].id, sort_order: k + 1 });
+        toast('הסדר עודכן');
+      }
+    } catch (x) { toast(why(x), true); }
+    await load();
+  };
+  $('#ask-no').onclick = function () { ask.close(); };
+  $('#ask-yes').onclick = async function () {
+    this.disabled = true;
+    try { await db.del(cur); await db.drop(cur.image_url).catch(function () {}); toast('הדיל נמחק'); } catch (x) { toast(why(x), true); }
+    this.disabled = false; ask.close(); load();
+  };
+
+  /* ---- עריכה ---- */
+  function preview() { var u = pic.blob ? URL.createObjectURL(pic.blob) : MT.img(pic.url, '../'); $('#preview').style.backgroundImage = u ? 'url("' + u + '")' : ''; $('#noimg').hidden = !u; }
+  function edit(d) {
+    cur = d || null; form.reset(); $('.quiz__err', form).textContent = '';
+    $('#ed-title').textContent = d ? 'עריכת דיל' : 'דיל חדש'; pic = { url: d ? d.image_url : '', blob: null }; preview();
+    ['title', 'badge', 'start_date', 'end_date', 'price', 'price_note', 'description', 'expires_on'].forEach(function (k) { form.elements[k].value = d && d[k] != null ? d[k] : ''; });
+    form.elements.currency.value = d ? d.currency : 'ILS'; form.elements.includes.value = d ? (d.includes || []).join('\n') : ''; form.elements.is_active.checked = d ? d.is_active : true;
+    editor.showModal(); editor.scrollTop = 0;
+  }
+  $('#add').onclick = function () { edit(null); };
+  $('#cancel').onclick = function () { editor.close(); };
+  $('#noimg').onclick = function () { pic = { url: '', blob: null }; $('#file').value = ''; preview(); };
+  $('#file').onchange = async function () {
+    var f = this.files[0], err = $('.quiz__err', form); if (!f) return; err.textContent = '';
+    try {
+      var b = await createImageBitmap(f), s = Math.min(1, 1400 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+      c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+      var mk = function (t) { return new Promise(function (ok) { c.toBlob(ok, t, .86); }); }, out = await mk('image/webp'); if (!out || out.type !== 'image/webp') out = await mk('image/jpeg');
+      pic.blob = out; preview();
+    } catch (e) { err.textContent = 'לא הצלחתי לפתוח את התמונה. נסי קובץ JPG או PNG.'; }
+    this.value = '';
+  };
+  form.onsubmit = async function (e) {
+    e.preventDefault(); var v = function (k) { return form.elements[k].value.trim(); }, err = $('.quiz__err', form);
+    var p = v('price'), bad = v('title').length < 2 ? 'צריך לכתוב שם לדיל.' : v('end_date') && !v('start_date') ? 'חסר תאריך יציאה.' : v('end_date') && v('end_date') < v('start_date') ? 'תאריך החזרה מוקדם מתאריך היציאה.' : form.elements.price.validity.badInput || p && !(Number(p) >= 0 && Number(p) < 1e8) ? 'המחיר לא תקין.' : '';
+    err.textContent = bad; if (bad) return;
+    var b = $('#save'), old = cur && cur.image_url, up = ''; b.disabled = true; b.textContent = 'שומרים…';
+    try {
+      if (pic.blob) up = await db.upload(pic.blob);
+      var d = { title: v('title'), badge: v('badge'), description: v('description'), includes: v('includes').split('\n').map(function (s) { return s.trim(); }).filter(Boolean), start_date: v('start_date') || null, end_date: v('end_date') || null, price: p === '' ? null : Number(p), currency: v('currency'), price_note: v('price_note'), image_url: up || pic.url || '', expires_on: v('expires_on') || null, is_active: form.elements.is_active.checked };
+      if (cur) d.id = cur.id; else d.sort_order = deals.length ? Math.min.apply(null, deals.map(function (x) { return x.sort_order; })) - 1 : 1;
+      await db.save(d);
+      if (old && old !== d.image_url) await db.drop(old).catch(function () {});
+      editor.close(); toast('הדיל נשמר' + (MT.visible(d) ? ' ומוצג באתר' : ', אבל כרגע לא מוצג באתר')); await load();
+    } catch (x) { if (up) await db.drop(up).catch(function () {}); err.textContent = why(x); }
+    b.disabled = false; b.textContent = 'שמירה';
+  };
+
+  /* ---- התחלה ---- */
+  if (MT.demo) return sessionStorage.getItem('mt_demo_in') ? enter() : show('login');
+  if (!sb) return show('login');
+  var recovery = /type=recovery/.test(location.hash);
+  sb.auth.onAuthStateChange(function (ev) { if (ev === 'PASSWORD_RECOVERY') { recovery = true; show('newpass'); } });
+  sb.auth.getSession().then(function (r) { if (recovery && r.data.session) show('newpass'); else if (r.data.session) enter(); else { show('login'); if (/error=/.test(location.hash)) $('#login .quiz__err').textContent = 'הקישור פג תוקף. אפשר לבקש קישור חדש.'; } });
+})();
