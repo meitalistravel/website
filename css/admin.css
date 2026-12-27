@@ -21,3 +21,5 @@
 .ed input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%}.ed input::-webkit-date-and-time-value{text-align:start}
 #editor .two{grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr))}
 .up{grid-template-columns:minmax(0,8rem) minmax(0,1fr)}.up__btn{white-space:normal;max-width:100%}.ed :is(h2,p,label,span){overflow-wrap:anywhere}
+.check{display:flex;align-items:center;gap:.7rem;min-height:2.75rem;cursor:pointer;color:var(--ink);font-weight:500}.check input{width:1.4rem;height:1.4rem;flex:none;accent-color:var(--pink)}.check__note{font-size:.95rem;margin-bottom:.8rem}
+.bar div{flex-wrap:wrap;gap:0 1rem}

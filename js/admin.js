@@ -1,6 +1,13 @@
 (function () {
   var $ = function (s, r) { return (r || document).querySelector(s); }, esc = MT.esc;
-  var sb = MT.live ? supabase.createClient(MT.url, window.MT_CONFIG.supabaseKey) : null;
+  /* "להשאיר אותי מחוברת": הסיסמה עצמה לא נשמרת, רק אישור הכניסה.
+     מסומן: נשמר במכשיר. לא מסומן: נמחק כשסוגרים את הלשונית. */
+  var store = {
+    getItem: function (k) { var v = sessionStorage.getItem(k); return v === null ? localStorage.getItem(k) : v; },
+    setItem: function (k, v) { var keep = localStorage.getItem('mt_remember') !== '0'; (keep ? localStorage : sessionStorage).setItem(k, v); (keep ? sessionStorage : localStorage).removeItem(k); },
+    removeItem: function (k) { sessionStorage.removeItem(k); localStorage.removeItem(k); }
+  };
+  var sb = MT.live ? supabase.createClient(MT.url, window.MT_CONFIG.supabaseKey, { auth: { storage: store } }) : null;
   var form = $('#deal-form'), editor = $('#editor'), ask = $('#ask'), deals = [], cur = null, pic = { url: '', blob: null };
   $('#demo').hidden = !MT.demo;
 
@@ -38,7 +45,8 @@
   async function enter() {
     if (sb) {
       var ok = await sb.rpc('is_admin');
-      if (ok.error || ok.data !== true) { await sb.auth.signOut(); show('login'); $('#login .quiz__err').textContent = ok.error ? why(ok.error) : 'למשתמש הזה אין הרשאת ניהול.'; return; }
+      if (ok.error && !/permission/i.test(ok.error.message || '') && ok.status !== 401) { show('panel'); toast(why(ok.error), true); return; }
+      if (ok.error || ok.data !== true) { await sb.auth.signOut({ scope: 'local' }); show('login'); $('#login .quiz__err').textContent = ok.error ? why(ok.error) : 'למשתמש הזה אין הרשאת ניהול.'; return; }
     }
     show('panel'); await load();
   }
@@ -46,7 +54,7 @@
     e.preventDefault(); var f = e.target, err = $('.quiz__err', f), b = $('.btn', f); err.textContent = '';
     if (MT.demo) { sessionStorage.setItem('mt_demo_in', '1'); return enter(); }
     if (!sb) { err.textContent = 'האתר עדיין לא חובר למסד הנתונים (ראו SETUP.md).'; return; }
-    b.disabled = true;
+    b.disabled = true; localStorage.setItem('mt_remember', f.remember.checked ? '1' : '0');
     try {
       var r = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.password.value });
       if (r.error) err.textContent = r.error.status === 400 ? 'האימייל או הסיסמה לא נכונים.' : r.error.status === 429 ? 'יותר מדי ניסיונות. נסי שוב בעוד כמה דקות.' : why(r.error);
@@ -64,7 +72,31 @@
     e.preventDefault(); var r = await sb.auth.updateUser({ password: e.target.password.value });
     if (r.error) $('.quiz__err', e.target).textContent = 'הסיסמה לא נשמרה. בחרי סיסמה אחרת, ארוכה יותר.'; else { history.replaceState(null, '', location.pathname); enter(); }
   };
-  $('#logout').onclick = async function () { sessionStorage.removeItem('mt_demo_in'); if (sb) await sb.auth.signOut(); deals = []; $('#rows').innerHTML = ''; show('login'); };
+  $('#logout').onclick = async function () { sessionStorage.removeItem('mt_demo_in'); if (sb) await sb.auth.signOut({ scope: 'local' }); deals = []; $('#rows').innerHTML = ''; show('login'); };
+
+  /* ---- שינוי סיסמה ---- */
+  var pass = $('#pass'), pf = $('#pass-form');
+  $('#chpass').onclick = async function () {
+    pf.reset(); $('.quiz__err', pf).textContent = '';
+    if (sb) { var s = await sb.auth.getSession(); pf.email.value = s.data.session ? s.data.session.user.email : ''; }
+    pass.showModal();
+  };
+  $('#pass-no').onclick = function () { pass.close(); };
+  pass.addEventListener('close', function () { pf.reset(); });
+  pf.onsubmit = async function (e) {
+    e.preventDefault(); var err = $('.quiz__err', pf), b = $('#pass-save'), now = pf.old.value, next = pf.password.value;
+    err.textContent = next !== pf.again.value ? 'שתי הסיסמאות החדשות לא זהות.' : next === now ? 'הסיסמה החדשה זהה לנוכחית. בחרי סיסמה אחרת.' : !sb ? 'שינוי סיסמה פועל רק באתר המחובר.' : '';
+    if (err.textContent) return;
+    b.disabled = true;
+    try {
+      var r = await sb.auth.signInWithPassword({ email: pf.email.value, password: now });
+      if (r.error) { err.textContent = r.error.status === 400 ? 'הסיסמה הנוכחית לא נכונה.' : r.error.status === 429 ? 'יותר מדי ניסיונות. נסי שוב בעוד כמה דקות.' : why(r.error); return; }
+      r = await sb.auth.updateUser({ password: next });
+      if (r.error) { err.textContent = r.error.code === 'weak_password' ? 'הסיסמה חלשה מדי. בחרי סיסמה ארוכה יותר.' : r.error.code === 'same_password' ? 'הסיסמה החדשה זהה לנוכחית. בחרי סיסמה אחרת.' : why(r.error); return; }
+      var o = await sb.auth.signOut({ scope: 'others' }).catch(function (x) { return { error: x }; });
+      pass.close(); toast(o && o.error ? 'הסיסמה שונתה. לא הצלחנו לנתק מכשירים אחרים.' : 'הסיסמה שונתה'); scrollTo(0, 0);
+    } catch (x) { err.textContent = why(x); } finally { b.disabled = false; }
+  };
 
   /* ---- רשימה ---- */
   async function load() {

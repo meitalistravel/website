@@ -18,6 +18,8 @@
     <form id="login-form" class="quiz">
       <label class="f"><span>אימייל</span><input name="email" type="email" autocomplete="username" dir="ltr" required></label>
       <label class="f"><span>סיסמה</span><input name="password" type="password" autocomplete="current-password" dir="ltr" required></label>
+      <label class="check"><input type="checkbox" name="remember" checked aria-describedby="rem-note"><span>להשאיר אותי מחוברת</span></label>
+      <p class="check__note" id="rem-note">במחשב שאינו שלך כדאי להוריד את הסימון.</p>
       <p class="quiz__err" role="alert"></p>
       <button class="btn">כניסה</button>
       <button type="button" class="link" id="forgot">שכחתי סיסמה</button>
@@ -28,13 +30,13 @@
   <section id="newpass" class="login" hidden>
     <h1>סיסמה חדשה</h1>
     <form id="newpass-form" class="quiz">
-      <label class="f"><span>סיסמה חדשה, לפחות 10 תווים</span><input name="password" type="password" autocomplete="new-password" minlength="10" dir="ltr" required></label>
+      <label class="f"><span>סיסמה חדשה, לפחות 10 תווים</span><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" dir="ltr" required></label>
       <p class="quiz__err" role="alert"></p><button class="btn">שמירה וכניסה</button>
     </form>
   </section>
 
   <section id="panel" hidden>
-    <header class="bar"><h1>הדילים שלי</h1><div><a class="link" href="../" target="_blank">צפייה באתר</a><button class="link" id="logout" type="button">יציאה</button></div></header>
+    <header class="bar"><h1>הדילים שלי</h1><div><a class="link" href="../" target="_blank">צפייה באתר</a><button class="link" id="chpass" type="button">שינוי סיסמה</button><button class="link" id="logout" type="button">יציאה</button></div></header>
     <p id="toast" class="toast" role="status"></p>
     <button class="btn add" id="add" type="button">+ דיל חדש</button>
     <ul id="rows" class="rows"></ul>
@@ -55,6 +57,18 @@
     <label class="switch"><input type="checkbox" name="is_active"><span></span>הדיל מוצג באתר</label>
     <p class="quiz__err" role="alert"></p>
     <div class="quiz__nav ed__nav"><button class="btn" id="save">שמירה</button><button type="button" class="btn btn--ghost" id="cancel">ביטול</button></div>
+  </form>
+</dialog>
+<dialog class="modal ask" id="pass" aria-labelledby="pass-t">
+  <form id="pass-form" class="quiz ed">
+    <h2 id="pass-t">שינוי סיסמה</h2>
+    <input name="email" type="email" autocomplete="username" hidden>
+    <label class="f"><span>הסיסמה הנוכחית</span><input name="old" type="password" autocomplete="current-password" dir="ltr" required></label>
+    <label class="f"><span>סיסמה חדשה, לפחות 10 תווים</span><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" dir="ltr" required></label>
+    <label class="f"><span>שוב הסיסמה החדשה</span><input name="again" type="password" autocomplete="new-password" maxlength="72" dir="ltr" required></label>
+    <p class="check__note">אחרי השינוי, מכשירים אחרים שמחוברים יתבקשו להיכנס מחדש.</p>
+    <p class="quiz__err" role="alert"></p>
+    <div class="quiz__nav"><button class="btn" id="pass-save">שמירה</button><button type="button" class="btn btn--ghost" id="pass-no">ביטול</button></div>
   </form>
 </dialog>
 <dialog class="modal ask" id="ask" aria-labelledby="ask-t"><div class="ed"><h2 id="ask-t">למחוק את הדיל?</h2><p id="ask-p"></p><div class="quiz__nav"><button class="btn danger" id="ask-yes" type="button">מחיקה</button><button class="btn btn--ghost" id="ask-no" type="button">ביטול</button></div></div></dialog>
