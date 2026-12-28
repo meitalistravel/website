@@ -26,6 +26,13 @@ The site is plain files. No build step, no monthly cost.
 
 When the DNS check passes, tick **Enforce HTTPS**.
 
+## 4. Smart deal filling (Claude reads the flyer)
+1. Supabase **SQL Editor** > paste all of `supabase/smart-deal.sql` > Run.
+2. Supabase **Edge Functions** > Deploy a new function > name it exactly `smart-deal` > paste `supabase/functions/smart-deal/index.ts`. Turn **off** "Verify JWT with legacy secret": the function checks for the admin itself.
+3. In the control room > "הגדרות ותקציב": paste a Claude API key (platform.claude.com) and set the monthly budget in dollars.
+
+The key sits encrypted in Supabase Vault and never returns to the browser. The budget counts this site only, by calendar month in Israel. The last deal before the limit can pass it by a few cents.
+
 ## Control room
 `https://meitalistravel.com/admin/` (also linked at the bottom of the site).
 

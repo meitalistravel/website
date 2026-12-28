@@ -23,3 +23,13 @@
 .up{grid-template-columns:minmax(0,8rem) minmax(0,1fr)}.up__btn{white-space:normal;max-width:100%}.ed :is(h2,p,label,span){overflow-wrap:anywhere}
 .check{display:flex;align-items:center;gap:.7rem;min-height:2.75rem;cursor:pointer;color:var(--ink);font-weight:500}.check input{width:1.4rem;height:1.4rem;flex:none;accent-color:var(--clay)}.check__note{font-size:.95rem;margin-bottom:.8rem}
 .bar div{flex-wrap:wrap;gap:0 1rem}
+/* דיל חכם */
+.drop{display:grid;place-items:center;gap:.8rem;position:relative;min-height:9rem;margin-bottom:1.2rem;padding:1.2rem;border:2px dashed #ad7f8b;border-radius:1.4rem;background:var(--cream);color:var(--clay);font-weight:600;cursor:pointer;text-align:center}.drop:hover{border-color:var(--copper)}.drop:focus-within{outline:3px solid var(--ink);outline-offset:3px}
+.quiz .drop input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer}.drop img{max-height:15rem;border-radius:1rem}
+.sm-card{display:grid;grid-template-columns:minmax(0,9rem) minmax(0,1fr);gap:1.2rem;align-items:start;border:1px solid var(--line);border-radius:1.4rem;padding:1.1rem;margin-bottom:1.3rem}.sm-card img{border-radius:1rem;width:100%}.sm-card>div:only-child{grid-column:1/-1}.sm-card h3{font-size:1.35rem;line-height:1.3;color:var(--ink)}.sm-card .tag{display:inline-block}.sm-card .price{margin:.5rem 0}
+.sm-check{background:#fff4cc;color:#4d3b00;border-radius:1rem;padding:.9rem 1.2rem;margin-bottom:1.2rem}.sm-check h3{font-size:1.05rem}.sm-check ul{list-style:disc;padding-inline-start:1.2rem}
+.sm-redo{min-height:3rem;font-size:1rem}.sm-wait{color:var(--clay);font-weight:600}.sm-wait:not(:empty){padding:.8rem 0}.is-busy .sm-wait{animation:smp 1.4s ease-in-out infinite alternate}@keyframes smp{to{opacity:.55}}
+@media(max-width:480px){.sm-card{grid-template-columns:minmax(0,1fr)}.sm-card img{max-height:14rem;width:auto;margin:auto}}
+.ai{background:#fff;border-radius:1.5rem;padding:.7rem 1.3rem 1rem;margin-bottom:1.5rem;box-shadow:0 10px 30px -18px rgba(140,60,88,.4)}.ai__top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 1rem;color:var(--ink)}
+.ai__bar{height:.8rem;border-radius:99px;background:var(--cream2);overflow:hidden;margin:.2rem 0 .5rem}.ai__bar i{display:block;height:100%;min-width:.3rem;border-radius:99px;background:var(--grad);transition:width .6s}.ai__bar.is-near i{background:#b36b00}.ai__bar.is-full i{background:#b00020}
+.row>*{min-width:0}.row h2{overflow-wrap:anywhere}

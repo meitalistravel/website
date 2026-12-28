@@ -48,7 +48,7 @@
       if (ok.error && !/permission/i.test(ok.error.message || '') && ok.status !== 401) { show('panel'); toast(why(ok.error), true); return; }
       if (ok.error || ok.data !== true) { await sb.auth.signOut({ scope: 'local' }); show('login'); $('#login .quiz__err').textContent = ok.error ? why(ok.error) : 'למשתמש הזה אין הרשאת ניהול.'; return; }
     }
-    show('panel'); await load();
+    show('panel'); aiLoad(); await load();
   }
   $('#login-form').onsubmit = async function (e) {
     e.preventDefault(); var f = e.target, err = $('.quiz__err', f), b = $('.btn', f); err.textContent = '';
@@ -134,26 +134,29 @@
 
   /* ---- עריכה ---- */
   function preview() { var u = pic.blob ? URL.createObjectURL(pic.blob) : MT.img(pic.url, '../'); $('#preview').style.backgroundImage = u ? 'url("' + u + '")' : ''; $('#noimg').hidden = !u; }
-  function edit(d) {
-    cur = d || null; form.reset(); $('.quiz__err', form).textContent = '';
-    $('#ed-title').textContent = d ? 'עריכת דיל' : 'דיל חדש'; pic = { url: d ? d.image_url : '', blob: null }; preview();
+  function edit(d, draft, blob) {
+    cur = d || null; d = d || draft; form.reset(); $('.quiz__err', form).textContent = '';
+    $('#ed-title').textContent = cur ? 'עריכת דיל' : 'דיל חדש'; pic = { url: cur ? d.image_url : '', blob: blob || null }; preview();
     ['title', 'badge', 'start_date', 'end_date', 'price', 'price_note', 'description', 'expires_on'].forEach(function (k) { form.elements[k].value = d && d[k] != null ? d[k] : ''; });
-    form.elements.currency.value = d ? d.currency : 'ILS'; form.elements.includes.value = d ? (d.includes || []).join('\n') : ''; form.elements.is_active.checked = d ? d.is_active : true;
+    form.elements.currency.value = d ? d.currency : 'ILS'; form.elements.includes.value = d ? (d.includes || []).join('\n') : ''; form.elements.is_active.checked = cur ? d.is_active : true;
     editor.showModal(); editor.scrollTop = 0;
   }
-  $('#add').onclick = function () { edit(null); };
   $('#cancel').onclick = function () { editor.close(); };
   $('#noimg').onclick = function () { pic = { url: '', blob: null }; $('#file').value = ''; preview(); };
+  async function shrink(f) {
+    var b = await createImageBitmap(f), s = Math.min(1, 1400 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+    c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+    var mk = function (t) { return new Promise(function (ok) { c.toBlob(ok, t, .86); }); }, out = await mk('image/webp'); if (!out || out.type !== 'image/webp') out = await mk('image/jpeg');
+    return out;
+  }
+  var BADPIC = 'לא הצלחתי לפתוח את התמונה. נסי קובץ JPG או PNG.';
   $('#file').onchange = async function () {
     var f = this.files[0], err = $('.quiz__err', form); if (!f) return; err.textContent = '';
-    try {
-      var b = await createImageBitmap(f), s = Math.min(1, 1400 / Math.max(b.width, b.height)), c = document.createElement('canvas');
-      c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
-      var mk = function (t) { return new Promise(function (ok) { c.toBlob(ok, t, .86); }); }, out = await mk('image/webp'); if (!out || out.type !== 'image/webp') out = await mk('image/jpeg');
-      pic.blob = out; preview();
-    } catch (e) { err.textContent = 'לא הצלחתי לפתוח את התמונה. נסי קובץ JPG או PNG.'; }
+    try { pic.blob = await shrink(f); preview(); } catch (e) { err.textContent = BADPIC; }
     this.value = '';
   };
+  function top() { return deals.length ? Math.min.apply(null, deals.map(function (x) { return x.sort_order; })) - 1 : 1; }
+  function saved(d) { toast('הדיל נשמר' + (MT.visible(d) ? ' ומוצג באתר' : ', אבל כרגע לא מוצג באתר')); return load(); }
   form.onsubmit = async function (e) {
     e.preventDefault(); var v = function (k) { return form.elements[k].value.trim(); }, err = $('.quiz__err', form);
     var p = v('price'), bad = v('title').length < 2 ? 'צריך לכתוב שם לדיל.' : v('end_date') && !v('start_date') ? 'חסר תאריך יציאה.' : v('end_date') && v('end_date') < v('start_date') ? 'תאריך החזרה מוקדם מתאריך היציאה.' : form.elements.price.validity.badInput || p && !(Number(p) >= 0 && Number(p) < 1e8) ? 'המחיר לא תקין.' : '';
@@ -162,12 +165,109 @@
     try {
       if (pic.blob) up = await db.upload(pic.blob);
       var d = { title: v('title'), badge: v('badge'), description: v('description'), includes: v('includes').split('\n').map(function (s) { return s.trim(); }).filter(Boolean), start_date: v('start_date') || null, end_date: v('end_date') || null, price: p === '' ? null : Number(p), currency: v('currency'), price_note: v('price_note'), image_url: up || pic.url || '', expires_on: v('expires_on') || null, is_active: form.elements.is_active.checked };
-      if (cur) d.id = cur.id; else d.sort_order = deals.length ? Math.min.apply(null, deals.map(function (x) { return x.sort_order; })) - 1 : 1;
+      if (cur) d.id = cur.id; else d.sort_order = top();
       await db.save(d);
       if (old && old !== d.image_url) await db.drop(old).catch(function () {});
-      editor.close(); toast('הדיל נשמר' + (MT.visible(d) ? ' ומוצג באתר' : ', אבל כרגע לא מוצג באתר')); await load();
+      editor.close(); await saved(d);
     } catch (x) { if (up) await db.drop(up).catch(function () {}); err.textContent = why(x); }
     b.disabled = false; b.textContent = 'שמירה';
+  };
+
+  /* ---- דיל חכם: פלייר והערות נכנסים, דיל מוכן יוצא ---- */
+  var smart = $('#smart'), sf = $('#smart-form'), sm = {}, SAY = {
+    auth: 'פג תוקף הכניסה. צאי והיכנסי שוב.', setup: 'המילוי החכם עדיין לא מחובר. צריך להוסיף מפתח API בהגדרות ותקציב, ובינתיים אפשר למלא ידנית.', credit: 'נגמר הקרדיט בחשבון Claude. צריך לטעון אותו, ובינתיים אפשר למלא ידנית.',
+    budget: 'הגעת לתקציב החודשי של המילוי החכם. אפשר להגדיל אותו בהגדרות, או למלא ידנית.', key: 'מפתח ה־API לא תקין. אפשר להחליף אותו בהגדרות ותקציב.',
+    busy: 'יש עומס כרגע. נסי שוב בעוד דקה.', input: 'התמונה או ההערות גדולות מדי.', unreadable: 'לא מצאתי פרטים של דיל. נסי תמונה ברורה יותר או כתבי את הפרטים בהערות.'
+  };
+  function smErr(t) { $('.quiz__err', smart).textContent = t || ''; }
+  function smShow() {
+    var u = sm.blob ? sm.url : '', d = sm.deal;
+    $('#sm-pic').hidden = !u; if (u) $('#sm-pic').src = u; $('#sm-pick').textContent = u ? 'החלפת התמונה' : 'בחירת תמונה של הפלייר';
+    sf.hidden = !!d; $('#sm-out').hidden = !d; $('#sm-title').textContent = d ? 'הדיל מוכן. נראה טוב?' : 'דיל חדש'; $('#sm-go').textContent = d ? 'פרסום באתר' : 'הכנת הדיל'; $('#sm-manual').textContent = d ? 'עריכה ידנית של הפרטים' : 'מילוי ידני';
+    if (!d) return;
+    $('#sm-check').hidden = !sm.check.length; $('#sm-check ul').innerHTML = sm.check.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+    $('#sm-card').innerHTML = (u ? '<img src="' + esc(u) + '" alt="">' : '') + '<div>' + (d.badge ? '<span class="tag">' + esc(d.badge) + '</span>' : '') + '<h3>' + esc(d.title) + '</h3><p>' + esc(MT.dates(d) || 'בלי תאריך') + '</p><p class="price">' + (d.price == null ? 'מחיר אישי בוואטסאפ' : '<bdi>' + MT.price(d) + '</bdi>' + (d.price_note ? '<small>' + esc(d.price_note) + '</small>' : '')) + '</p>' +
+      (d.includes.length ? '<ul class="ticks">' + d.includes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '<p class="dm__desc">' + esc(d.description) + '</p>' + (d.expires_on ? '<p class="check__note">יוצג באתר עד ' + esc(MT.dates({ start_date: d.expires_on })) + '</p>' : '') + '</div>';
+  }
+  function smBusy(t) { sm.busy = !!t; $('#sm-wait').textContent = t || ''; smart.classList.toggle('is-busy', !!t); smart.querySelectorAll('button:not(#sm-no),input,textarea').forEach(function (e) { e.disabled = !!t; }); }
+  function smEnd() { if (sm.stop) sm.stop.abort(); if (sm.url) URL.revokeObjectURL(sm.url); smBusy(''); sm = {}; smart.close(); }
+  $('#add').onclick = function () { sm = { check: [] }; sf.reset(); $('#sm-fix').value = ''; smErr(); smBusy(''); smShow(); smart.showModal(); smart.scrollTop = 0; };
+  smart.addEventListener('cancel', function (e) { e.preventDefault(); if (!sm.busy && !sm.deal) smEnd(); });
+  $('#sm-no').onclick = smEnd;
+  $('#sm-file').onchange = async function () {
+    var f = this.files[0]; if (!f) return; smErr();
+    try { var b = await shrink(f); if (sm.url) URL.revokeObjectURL(sm.url); sm.blob = b; sm.url = URL.createObjectURL(b); smShow(); } catch (e) { smErr(BADPIC); }
+    this.value = '';
+  };
+  function b64(b) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result.split(',')[1]); }; r.onerror = no; r.readAsDataURL(b); }); }
+  async function smAsk(notes) {
+    smErr(); if (!sb) return smErr('המילוי החכם פועל רק באתר המחובר.');
+    var me = sm, stop = sm.stop = new AbortController(), late = setTimeout(function () { stop.abort(); }, 140000);
+    smBusy(me.deal ? 'מעדכנים את הדיל…' : 'קוראים את הפלייר וכותבים את הדיל. זה יכול לקחת עד דקה…');
+    try {
+      var r = await aiCall({ notes: notes, image: me.blob ? { type: me.blob.type, data: await b64(me.blob) } : null, draft: me.deal || null }, stop.signal), o = await r.json().catch(function () { return {}; });
+      if (me !== sm) return;
+      if (!r.ok || !o.deal) return smErr(SAY[o.error] || (r.status === 404 ? SAY.setup : 'לא הצלחתי להכין את הדיל. נסי שוב, או מלאי ידנית.'));
+      me.deal = o.deal; me.check = o.check || []; $('#sm-fix').value = ''; smShow(); smart.scrollTop = 0; $('#sm-title').focus();
+    } catch (e) { if (me === sm) smErr(e.name === 'AbortError' ? 'זה לקח יותר מדי זמן. נסי שוב.' : why(e)); }
+    finally { clearTimeout(late); if (me === sm) smBusy(''); aiLoad(); }
+  }
+  $('#sm-redo').onclick = function () { var t = $('#sm-fix').value.trim(); if (!t) { smErr('כתבי מה לשנות.'); return $('#sm-fix').focus(); } smAsk(t); };
+  $('#sm-go').onclick = async function () {
+    if (!sm.deal) { var t = sf.notes.value.trim(); return sm.blob || t ? smAsk(t) : smErr('צריך לבחור תמונה או לכתוב פרטים.'); }
+    if ($('#sm-fix').value.trim()) return smErr('כתבת שינוי שעוד לא נכנס. לחצי "עדכון לפי ההערה" או מחקי אותו.');
+    var up = ''; smErr(); smBusy('מפרסמים…');
+    try {
+      if (sm.blob) up = await db.upload(sm.blob);
+      var d = Object.assign({}, sm.deal, { image_url: up, is_active: true, sort_order: top() });
+      await db.save(d); smEnd(); await saved(d);
+    } catch (x) { if (up) await db.drop(up).catch(function () {}); smBusy(''); smErr(why(x)); }
+  };
+  $('#sm-manual').onclick = function () { var d = sm.deal, b = sm.blob; smEnd(); edit(null, d, b); };
+
+  /* ---- מפתח, תקציב ושימוש ---- */
+  var ai = null, af = $('#ai-form'), ad = $('#ai-dlg');
+  async function aiCall(body, signal) {
+    var s = await sb.auth.getSession();
+    return fetch(MT.url + '/functions/v1/smart-deal', { method: 'POST', signal: signal, headers: { 'content-type': 'application/json', apikey: window.MT_CONFIG.supabaseKey, authorization: 'Bearer ' + (s.data.session ? s.data.session.access_token : '') }, body: JSON.stringify(body) });
+  }
+  function usd(n) { return '<bdi>$' + Number(n).toFixed(2) + '</bdi>'; }
+  async function aiLoad() {
+    if (!sb) return;
+    try { ai = must(await sb.rpc('ai_status')); } catch (e) { if (!ai) $('#ai').hidden = true; return; }
+    var b = Number(ai.budget), s = Number(ai.spent), pc = b > 0 ? Math.min(100, s / b * 100) : 100, full = s >= b, bar = $('#ai-bar');
+    $('#ai').hidden = false; bar.setAttribute('aria-valuenow', Math.round(pc)); bar.setAttribute('aria-valuetext', '$' + s.toFixed(2) + ' מתוך $' + b.toFixed(2));
+    bar.className = 'ai__bar' + (full ? ' is-full' : pc >= 80 ? ' is-near' : ''); $('i', bar).style.width = pc + '%';
+    $('#ai-p').innerHTML = !ai.has_key ? 'עדיין לא מחובר. מוסיפים מפתח API בהגדרות.' : usd(s) + ' מתוך ' + usd(b) + (full ? '. הגעת לתקציב, והמילוי החכם נעצר.' : pc >= 80 ? '. התקציב כמעט נגמר.' : '');
+  }
+  function aiLive() { if (!document.hidden && !$('#panel').hidden) aiLoad(); }
+  setInterval(aiLive, 20000); document.addEventListener('visibilitychange', aiLive);
+  $('#ai-set').onclick = function () {
+    af.reset(); $('.quiz__err', af).textContent = ''; af.budget.value = Number(ai.budget);
+    $('#ai-k').textContent = ai.has_key ? 'שמור מפתח שמסתיים ב־' + ai.hint + '. משאירים ריק כדי לא לשנות.' : 'יוצרים מפתח ב־platform.claude.com ומדביקים כאן.';
+    $('#ai-rm').hidden = !ai.has_key; ad.showModal();
+  };
+  $('#ai-no').onclick = function () { ad.close(); };
+  ad.addEventListener('close', function () { af.reset(); });
+  $('#ai-rm').onclick = async function () {
+    this.disabled = true;
+    try { must(await sb.rpc('ai_set_key', { secret: '' })); ad.close(); toast('המפתח הוסר. המילוי החכם כבוי.'); await aiLoad(); } catch (x) { $('.quiz__err', af).textContent = why(x); }
+    this.disabled = false;
+  };
+  af.onsubmit = async function (e) {
+    e.preventDefault(); var err = $('.quiz__err', af), k = af.key.value.trim(), t = af.budget.value, n = Number(t), b = $('#ai-save');
+    err.textContent = t === '' || !(n >= 0 && n <= 1000) ? 'התקציב צריך להיות בין 0 ל־1000 דולר.' : k && !/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k) ? 'זה לא נראה כמו מפתח של Claude. הוא מתחיל ב־sk-ant-' : '';
+    if (err.textContent) return;
+    b.disabled = true; b.textContent = 'שומרים…';
+    try {
+      must(await sb.rpc('ai_set_budget', { amount: n }));
+      if (k) {
+        must(await sb.rpc('ai_set_key', { secret: k })); af.key.value = ''; await aiLoad();
+        var r = await aiCall({ test: true }), o = await r.json().catch(function () { return {}; });
+        if (!r.ok) { err.textContent = o.error === 'key' ? 'המפתח נשמר, אבל Claude לא מקבל אותו. בדקי שהעתקת את כולו.' : 'המפתח נשמר, אבל לא הצלחתי לבדוק אותו כרגע.'; return; }
+      }
+      ad.close(); toast(k ? 'המפתח נבדק ועובד. התקציב נשמר.' : 'התקציב נשמר'); await aiLoad();
+    } catch (x) { err.textContent = why(x); } finally { b.disabled = false; b.textContent = 'שמירה'; }
   };
 
   /* ---- התחלה ---- */
