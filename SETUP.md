@@ -41,3 +41,6 @@ Free Supabase projects pause after about a week with no activity. Every visit to
 
 ## Try it on this computer
 `npx serve` in this folder, then open the address it prints. Until `js/config.js` is filled in, the control room runs in demo mode on localhost only: any email and password work, and changes stay in that browser.
+
+## 5. Instagram videos ("בואו לטייל איתי")
+Run `supabase/reels.sql` once in the SQL Editor. In the control room, under the deals: "+ סרטון מאינסטגרם" takes the link, a short title and the video (or photo) from the phone. Instagram does not hand the video out from a link. The browser cuts an 8 second silent clip and a cover, stored in the `reels` bucket. If Supabase cannot be reached, the site shows the five videos written in `index.html`.

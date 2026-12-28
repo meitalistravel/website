@@ -125,7 +125,7 @@ button:hover>.play,a:hover>.play{scale:1.08}
 .quote__small{font-size:clamp(1.4rem,1rem + 1.8vw,2.3rem);font-weight:300}.quote__big{font-size:clamp(2rem,1.2rem + 3.4vw,4rem);font-weight:600;line-height:1.2;max-width:18em;margin:.6rem auto 0;text-wrap:balance}
 .quote__sign{margin-top:2.6rem;font-weight:600;display:grid;justify-items:center;gap:.6rem}.quote__sign img{width:5.4rem;height:5.4rem;border-radius:50%;border:3px solid #fff}
 
-.reel{position:relative;width:min(16.5rem,70vw);aspect-ratio:9/16;border-radius:1.8rem;overflow:hidden;box-shadow:var(--shadow);background:var(--cream2)}.reel video{width:100%;height:100%;object-fit:cover;display:block;transition:transform .8s cubic-bezier(.2,.7,.2,1)}.reel:hover video{transform:scale(1.06)}
+.reel{position:relative;width:min(16.5rem,70vw);aspect-ratio:9/16;border-radius:1.8rem;overflow:hidden;box-shadow:var(--shadow);background:var(--cream2)}.reel :is(video,img){width:100%;height:100%;object-fit:cover;display:block;transition:transform .8s cubic-bezier(.2,.7,.2,1)}.reel:hover :is(video,img){transform:scale(1.06)}
 .reel__cap{position:absolute;inset:auto 0 0;padding:3.5rem 1.2rem 1.1rem;color:#fff;font-weight:600;line-height:1.35;background:linear-gradient(transparent,rgba(70,28,44,.88) 58%)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 

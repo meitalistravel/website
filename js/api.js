@@ -26,6 +26,12 @@ window.MT = (function () {
     },
     esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); },
     img: function (u, base) { return /^https:\/\//.test(u || '') || /^data:image\//.test(u || '') ? u : /^img\//.test(u || '') ? (base || '') + u : ''; },
+    vid: function (u, base) { return /^https:\/\//.test(u || '') ? u : /^video\//.test(u || '') ? (base || '') + u : ''; },
+    reels: async function () {
+      if (!live) return null;
+      var r = await fetch(url + '/rest/v1/reels?select=url,caption,image_url,video_url&is_active=eq.true&order=sort_order.asc,created_at.desc', { headers: { apikey: C.supabaseKey } });
+      return r.ok ? r.json() : null;
+    },
     price: function (d) { return d.price == null ? '' : ({ ILS: '₪', USD: '$', EUR: '€' }[d.currency] || '') + Number(d.price).toLocaleString('he-IL'); },
     dates: function (d) {
       function f(s) { var a = s.split('-').map(Number); return { y: a[0], m: a[1], d: a[2] }; }

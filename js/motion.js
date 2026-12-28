@@ -8,7 +8,8 @@
   /* סרטוני רילס: מתנגנים רק כשרואים אותם, ורק כשתנועה מותרת */
   var seen = new Set(), vio = new IntersectionObserver(function (es) { es.forEach(function (e) { e.isIntersecting ? seen.add(e.target) : seen.delete(e.target); }); videos(); }, { threshold: .35 });
   function videos() { all('.reel video').forEach(function (v) { if (ctx && seen.has(v)) v.play().catch(function () {}); else v.pause(); }); }
-  all('.reel video').forEach(function (v) { vio.observe(v); });
+  function watch() { vio.disconnect(); seen.clear(); all('.reel video').forEach(function (v) { v.muted = true; vio.observe(v); }); }
+  watch(); addEventListener('mt:reels', function () { watch(); if (ctx) ScrollTrigger.refresh(); });
 
   /* הכותרת העליונה יורדת מהדרך בגלילה למטה וחוזרת בגלילה למעלה */
   var hdr = $('.hdr'), last = scrollY, bar = $('.progress');

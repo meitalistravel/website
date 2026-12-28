@@ -67,6 +67,19 @@
   $$('.strip').forEach(function (s) { if (s !== list) arrows(s); });
   addEventListener('resize', function () { $$('.strip').forEach(arrows); });
 
+  /* ---- סרטונים: מה שבחדר הבקרה מחליף את מה שכתוב בדף. אם אין חיבור, נשאר מה שבדף ---- */
+  MT.reels().then(function (l) {
+    var s = $('.strip--reels'); if (!l) return;
+    var now = $$('.reel', s).map(function (a) { return [a.href, $('.reel__cap', a).firstChild.nodeValue, $('video', a).getAttribute('src')].join('|'); }).join();
+    if (l.map(function (d) { return [d.url, d.caption, d.video_url].join('|'); }).join() === now) return;
+    s.closest('.reels').hidden = !l.length;
+    s.innerHTML = l.map(function (d) {
+      var im = esc(MT.img(d.image_url)), v = esc(MT.vid(d.video_url));
+      return '<a class="reel" href="' + (/^https:\/\/www\.instagram\.com\//.test(d.url) ? esc(d.url) : '#') + '" target="_blank" rel="noopener">' + (v ? '<video src="' + v + '" poster="' + im + '" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>' : '<img src="' + im + '" alt="" loading="lazy">') + '<span class="reel__cap">' + esc(d.caption) + '<span class="sr"> (נפתח באינסטגרם)</span></span></a>';
+    }).join('');
+    if (l.length) arrows(s); dispatchEvent(new Event('mt:reels'));
+  }).catch(function () {});
+
   $$('[data-coverflow]').forEach(function (s) {
     var tick = false;
     function draw() {
