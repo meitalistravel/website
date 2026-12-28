@@ -176,7 +176,7 @@
   /* ---- דיל חכם: פלייר והערות נכנסים, דיל מוכן יוצא ---- */
   var smart = $('#smart'), sf = $('#smart-form'), sm = {}, SAY = {
     auth: 'פג תוקף הכניסה. צאי והיכנסי שוב.', setup: 'המילוי החכם עדיין לא מחובר. צריך להוסיף מפתח API בהגדרות ותקציב, ובינתיים אפשר למלא ידנית.', credit: 'נגמר הכסף בחשבון OpenAI. אפשר לטעון אותו עכשיו, או למלא ידנית.', limit: 'חשבון OpenAI הגיע למגבלת ההוצאה שהוגדרה בו. אפשר לשנות אותה בהגדרות החשבון שם.',
-    scope: 'למפתח חסרות הרשאות. ב־OpenAI יוצרים מפתח חדש עם הרשאת All.', verify: 'OpenAI מבקשים לאמת את החשבון לפני שיוצרים תמונות. באתר שלהם: Settings, ואז Organization, ואז Verify.', blocked: 'OpenAI סירבו ליצור את התמונה הזאת. אפשר לנסות שוב או לבחור "תמונה שלי".',
+    scope: 'למפתח חסרות הרשאות. ב־OpenAI יוצרים מפתח חדש עם הרשאת All.', verify: 'OpenAI מבקשים לאמת את החשבון לפני שיוצרים תמונות. באתר שלהם: Settings, ואז Organization, ואז Verify.', blocked: 'OpenAI סירבו ליצור את הפלייר הזה. אפשר לנסות שוב או לבקש רקע אחר.', slow: 'זה לקח יותר מדי זמן. נסי שוב, והפעם ניצור גרסה מהירה יותר.',
     budget: 'הגעת לתקציב החודשי. אפשר להגדיל אותו בהגדרות, או למלא ידנית.', key: 'מפתח ה־API לא תקין. אפשר להחליף אותו בהגדרות ותקציב.',
     busy: 'יש עומס כרגע. נסי שוב בעוד דקה.', input: 'התמונה או ההערות גדולות מדי.', unreadable: 'לא מצאתי פרטים של דיל. נסי תמונה ברורה יותר או כתבי את הפרטים בהערות.'
   };
@@ -229,121 +229,165 @@
   };
   $('#sm-manual').onclick = function () { var d = sm.deal, b = sm.blob; smEnd(); edit(null, d, b); };
 
-  /* ---- פליירים: הטקסט והתמונה מ-OpenAI, והעיצוב מצויר ב-flyer.js ---- */
+  /* ---- פליירים: הטקסט והעיצוב השלם מ-OpenAI. fl.art שומר כל גרסה מוכנה לפי סגנון וגודל ---- */
+
   var fd = $('#flyer'), ff = $('#fl-form'), fe = $('#fl-edit'), fl = {}, PHONE = '052-2606418';
   function flErr(t) { errIn(fd, t); }
+  function flNote(t) { $('#fl-note').textContent = t || ''; }
   function flBusy(t) { fl.busy = !!t; $('#fl-wait').textContent = t || ''; fd.classList.toggle('is-busy', !!t); fd.querySelectorAll('button:not(#fl-no),input,textarea,select').forEach(function (e) { e.disabled = !!t; }); if (!t) $('#fl-undo').disabled = !fl.was; }
-  function blank() { var c = document.createElement('canvas'), x, g; c.width = 1080; c.height = 1350; x = c.getContext('2d'); g = x.createLinearGradient(0, 0, 0, 1350); g.addColorStop(0, '#e9a6b8'); g.addColorStop(.6, '#f3c9b5'); g.addColorStop(1, '#a33f62'); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350); return c; }
+  function flList(box, l) { $(box).hidden = !l.length; $(box + ' ul').innerHTML = l.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join(''); }
   function flRead() {
     var v = function (k) { return fe.elements[k].value.trim(); }, p = v('price'), d = fl.deal, a = v('start_date') || null, b = v('end_date') || null, t = v('items').split('\n').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 5), was = fl.f.items.map(function (i) { return i.text; });
     if (t.join('\n') !== was.join('\n')) { fl.f.items = t.map(function (s, i) { var o = fl.f.items.find(function (x) { return x.text === s; }) || fl.f.items[i]; return { icon: o ? o.icon : 'check', text: s }; }); d.includes = t; }
     if (a !== d.start_date) d.expires_on = null;
     d.start_date = a; d.end_date = a && b && b >= a ? b : null; d.price = p !== '' && Number(p) >= 0 && Number(p) < 1e8 ? Number(p) : null; d.currency = v('currency'); d.price_note = v('price_note');
     fl.f.hook = v('hook'); fl.f.places = v('places'); fl.f.sub = v('sub'); fl.f.word = v('word');
-    fl.look.logo = v('logo'); fl.look.logo_size = Number(v('logo_size')); fl.look.hook_size = Number(v('hook_size'));
   }
-  function flData() {
+  /* כל הטקסטים שצריכים להופיע על הפלייר, בדיוק כך */
+  function flTexts() {
     var d = fl.deal, f = fl.f, w = f.word.replace(/["״]/g, '');
-    return { hook: f.hook || d.title, places: f.places, sub: f.sub, items: f.items, date: MT.dates(d), price: MT.price(d), price_note: d.price == null ? '' : d.price_note, cta: w ? 'שלחו לי ״' + w + '״ בוואטסאפ' : 'שלחו לי הודעה בוואטסאפ', phone: PHONE, fine: (d.price == null ? 'בכפוף לזמינות.' : 'המחיר נכון לרגע הפרסום ובכפוף לזמינות.') + (fl.mine ? '' : ' התמונה להמחשה.') };
+    return { hook: f.hook || d.title, places: f.places, date: MT.dates(d), sub: f.sub, items: f.items.map(function (i) { return i.text; }), price: MT.price(d), price_note: d.price == null ? '' : d.price_note, cta: w ? 'שלחו לי ״' + w + '״ בוואטסאפ' : 'שלחו לי הודעה בוואטסאפ', phone: PHONE, fine: (d.price == null ? 'בכפוף לזמינות.' : 'המחיר נכון לרגע הפרסום ובכפוף לזמינות.') + ' התמונה להמחשה.' };
   }
-  function flPaint(cv, size) { return FLYER.draw(cv, { tpl: fl.tpl, size: size, img: fl.img || blank(), d: flData(), look: fl.look }); }
-  async function flDraw() {
-    if (!fl.f) return; var me = fl;
+  /* מה השתנה בין הטקסטים שעל הפלייר לטקסטים הנוכחיים, כהוראות למעצב */
+  function flDiff(a, b) {
+    var out = [];
+    Object.keys(b).forEach(function (k) {
+      if (k === 'items') { if (a.items.join('\n') !== b.items.join('\n')) out.push(b.items.length ? 'Change the detail rows with the icons so that they are exactly: ' + b.items.map(function (x) { return '"' + x + '"'; }).join(', ') + '.' : 'Remove all the detail rows with the icons.'); return; }
+      if (a[k] === b[k]) return;
+      out.push(!b[k] ? 'Remove the text "' + a[k] + '".' : a[k] ? 'Replace the text "' + a[k] + '" with "' + b[k] + '" in the same place and lettering.' : 'Add the text "' + b[k] + '" (' + { places: 'destinations', date: 'date', sub: 'small line near the date', price: 'price', price_note: 'next to the price' }[k] + ') in matching lettering.');
+    });
+    return out;
+  }
+  function flCur() { return fl.art && fl.art[fl.tpl + '|' + fl.size]; }
+  function flOther() { return fl.art[fl.tpl + '|' + (fl.size === 'post' ? 'story' : 'post')]; }
+  function flStale() { var a = flCur(); return !!a && flDiff(a.t, flTexts()).length > 0; }
+  function flView() {
     ['tpl', 'size'].forEach(function (k) { $('#fl-' + k).querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === fl[k]); }); });
-    if (me.drawing) { me.again = true; return; } me.drawing = true;
-    try { var cv = $('#fl-cv'); await flPaint(cv, me.size); cv.setAttribute('aria-label', 'תצוגה של הפלייר: ' + flData().hook); } finally { me.drawing = false; }
-    if (me.again) { me.again = false; if (me === fl) flDraw(); }
+    if (!fl.f) return;
+    var a = flCur(), im = $('#fl-img'); im.hidden = !a; $('#fl-none').hidden = !!a;
+    if (a) { if (im.src !== a.src) im.src = a.src; im.alt = 'הפלייר: ' + a.t.hook; } else im.removeAttribute('src');
+    $('#fl-make').textContent = flOther() ? (fl.size === 'story' ? 'התאמת הפלייר לסטורי' : 'התאמת הפלייר לפוסט') : 'יצירת הפלייר בסגנון הזה';
+    flList('#fl-bad', a && a.bad ? a.bad.map(function (x) { return x.text; }) : []); $('#fl-stale').hidden = !flStale(); $('#fl-nobg').hidden = !fl.bg;
   }
   function flFill() {
     var d = fl.deal, f = fl.f; ['hook', 'places', 'sub', 'word'].forEach(function (k) { fe.elements[k].value = f[k]; });
     ['start_date', 'end_date', 'price', 'price_note', 'currency'].forEach(function (k) { fe.elements[k].value = d[k] == null ? '' : d[k]; });
-    ['logo', 'logo_size', 'hook_size'].forEach(function (k) { fe.elements[k].value = fl.look[k]; }); fe.elements.items.value = f.items.map(function (i) { return i.text; }).join('\n'); $('#fl-caption').value = f.caption;
-    $('#fl-check').hidden = !fl.check.length; $('#fl-check ul').innerHTML = fl.check.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+    fe.elements.items.value = f.items.map(function (i) { return i.text; }).join('\n'); $('#fl-caption').value = f.caption; flList('#fl-check', fl.check);
   }
   function flShow() {
     var on = !!fl.f; ff.hidden = on; $('#fl-out').hidden = !on; $('#fl-title').textContent = on ? 'הפלייר שלך' : 'פלייר חדש';
     $('#fl-go').textContent = on ? 'הורדת הפלייר' : fl.better ? 'יצירת הפלייר' : 'שדרוג הטקסט'; $('#fl-skip').hidden = on; $('#fl-skip').textContent = fl.better ? 'שדרוג נוסף של הטקסט' : 'יצירה בלי שדרוג'; $('#fl-back').hidden = !fl.better;
     $('#fl-tip').textContent = fl.better ? 'קראי ותקני מה שצריך, ואז לחצי על "יצירת הפלייר".' : 'כותבים בקצרה ולוחצים על "שדרוג הטקסט". הוא יהפוך לתיאור מלא בסגנון שלך, ואפשר לתקן אותו לפני שיוצרים את הפלייר.';
+    flView();
   }
   function flRefShow() {
     var u = fl.ref ? 'data:' + fl.ref.type + ';base64,' + fl.ref.data : '';
     fd.querySelectorAll('.fl-ref').forEach(function (i) { i.hidden = !u; if (u) i.src = u; else i.removeAttribute('src'); }); fd.querySelectorAll('.fl-noref').forEach(function (b) { b.hidden = !u; });
   }
-  function flMiss(l) { $('#fl-miss').hidden = !l.length; $('#fl-miss ul').innerHTML = l.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join(''); }
-  function flOpen(notes) { fl = { tpl: 'bold', size: 'post', check: [], look: { logo: 'auto', logo_size: 1, hook_size: 1, accent: null, photo_y: null } }; ff.reset(); fe.reset(); ff.notes.value = notes || ''; $('#fl-fix').value = ''; $('#fl-note').textContent = ''; $('#fl-undo').disabled = true; flMiss([]); flRefShow(); flErr(); flBusy(''); flShow(); $('details', fd).open = false; fd.showModal(); fd.scrollTop = 0; }
+  function flOpen(notes) { fl = { tpl: 'bold', size: 'post', check: [], art: {} }; ff.reset(); fe.reset(); ff.notes.value = notes || ''; $('#fl-fix').value = ''; flNote(); flList('#fl-miss', []); flRefShow(); flErr(); flBusy(''); flShow(); $('details', fd).open = false; fd.showModal(); fd.scrollTop = 0; }
   function flEnd() { if (fl.stop) fl.stop.abort(); flBusy(''); fl = {}; fd.close(); }
   async function flAsk(body) {
     var me = fl, stop = me.stop = new AbortController(), late = setTimeout(function () { stop.abort(); }, 148000);
-    try { var r = await aiCall(body, stop.signal), o = await r.json().catch(function () { return {}; }); if (!r.ok) throw { say: o.error === 'setup' || r.status === 404 ? 'כדי ליצור פלייר צריך להוסיף מפתח OpenAI בהגדרות ותקציב.' : (o.error === 'unreadable' ? 'לא מצאתי פרטים של דיל. כתבי יעד, תאריכים ומחיר.' : SAY[o.error]) || 'משהו לא הצליח. נסי שוב.' }; return o; }
-    catch (e) { throw e.say ? e : { say: e.name === 'AbortError' ? 'זה לקח יותר מדי זמן. נסי שוב.' : why(e) }; }
+    try { var r = await aiCall(body, stop.signal), o = await r.json().catch(function () { return {}; }); if (!r.ok) throw { code: r.status === 546 ? 'slow' : o.error, say: o.error === 'setup' || r.status === 404 ? 'כדי ליצור פלייר צריך להוסיף מפתח OpenAI בהגדרות ותקציב.' : (o.error === 'unreadable' ? 'לא מצאתי פרטים של דיל. כתבי יעד, תאריכים ומחיר.' : SAY[r.status === 546 ? 'slow' : o.error]) || 'משהו לא הצליח. נסי שוב.' }; return o; }
+    catch (e) { throw e.say ? e : e.name === 'AbortError' ? { code: 'slow', say: SAY.slow } : { say: why(e) }; }
     finally { clearTimeout(late); aiLoad(); }
   }
-  function flLoad(u) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { no({ say: 'התמונה לא נטענה. נסי "תמונה אחרת".' }); }; i.src = u; }); }
-  /* change ריק = תמונה חדשה. אחרת מבקשים שינוי בתמונה הקיימת */
-  async function flPhoto(change) {
-    var me = fl; if (!me.img) change = ''; flErr(); flBusy(change ? 'משנים את התמונה. זה יכול לקחת עד שתי דקות…' : me.ref ? 'משלבים אותך ביעד. זה יכול לקחת עד שתי דקות…' : 'יוצרים תמונה ליעד. זה יכול לקחת עד שתי דקות…');
-    try {
-      var o = await flAsk({ mode: 'image', prompt: change || me.f.prompt, ref: me.ref || null, base: change ? await flShot(me.img, 1600) : null }), i = await flLoad('data:image/jpeg;base64,' + o.image);
-      if (me !== fl) return; me.img = i; me.mine = false; await flDraw(); return true;
-    } catch (e) { if (me === fl) flErr(e.say || why(e)); } finally { if (me === fl) flBusy(''); }
-  }
-  /* תמונה או קנבס כ-JPEG קטן לשליחה */
+  function flLoad(u) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { no({ say: 'התמונה לא נטענה. נסי שוב.' }); }; i.src = u; }); }
+  /* תמונה כ-JPEG לשליחה */
   async function flShot(im, max) {
     var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, k = Math.min(1, max / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-    return { type: 'image/jpeg', data: await b64(await new Promise(function (ok) { cv.toBlob(ok, 'image/jpeg', .9); })) };
+    return { type: 'image/jpeg', data: await b64(await new Promise(function (ok) { cv.toBlob(ok, 'image/jpeg', .93); })) };
   }
-  function flKeep() { fl.was = { deal: Object.assign({}, fl.deal), f: Object.assign({}, fl.f, { items: fl.f.items.slice(), caption: $('#fl-caption').value }), look: Object.assign({}, fl.look), tpl: fl.tpl, img: fl.img, mine: fl.mine, ref: fl.ref, check: fl.check }; $('#fl-undo').disabled = false; }
-  $('#fl-undo').onclick = async function () { if (!fl.was) return; Object.assign(fl, fl.was); fl.was = null; this.disabled = true; $('#fl-note').textContent = 'השינוי בוטל.'; flErr(); flFill(); flRefShow(); await flDraw(); };
-  $('#fl-redo').onclick = async function () {
-    var t = $('#fl-fix').value.trim(), me = fl; flErr(); $('#fl-note').textContent = ''; if (!t) { flErr('כתבי מה לשנות.'); return $('#fl-fix').focus(); }
-    fl.f.caption = $('#fl-caption').value; flBusy('מעדכנים את הפלייר…');
+  /* בלי base: עיצוב חדש. עם base: שינוי בפלייר קיים, או התאמה לגודל אחר (resize). clear: הגרסאות האחרות כבר לא מעודכנות */
+  async function flArt(o) {
+    o = o || {}; var me = fl, k = me.tpl + '|' + me.size, t = flTexts(), done = false; flErr(); flNote();
+    flBusy((o.resize ? 'מתאימים את הפלייר לגודל החדש' : o.base ? 'משנים את הפלייר' : me.ref ? 'מעצבים את הפלייר ומשלבים אותך בו' : 'מעצבים את הפלייר') + '. זה לוקח בדרך כלל דקה עד שתיים…');
     try {
-      var d = Object.assign({}, fl.deal, fl.f, { style: fl.tpl, look: fl.look, image_prompt: fl.f.prompt, with_meital: !!fl.ref }); delete d.prompt;
-      var o = await flAsk({ mode: 'edit', notes: t, draft: d, has_ref: !!fl.ref, image: await flShot($('#fl-cv'), 900) }); if (me !== fl) return;
-      flKeep(); fl.deal = o.deal; fl.f = o.flyer; fl.look = o.look; fl.tpl = o.tpl; fl.check = o.check || []; if (!o.me && fl.ref) { fl.ref = null; if (o.photo === 'keep') o.photo = 'new'; if (fl.tpl === 'me') fl.tpl = 'bold'; }
-      $('#fl-fix').value = ''; flFill(); flRefShow(); await flDraw(); $('#fl-note').textContent = o.note || 'הפלייר עודכן.';
+      var q = { mode: 'image', texts: t, style: me.tpl, size: me.size, scene: me.f.prompt, ref: me.ref || null, fast: !!me.fast };
+      if (o.base) { q.base = await flShot(o.base.img, 1920); q.change = o.change || ''; q.resize = !!o.resize; } else q.bg = me.bg || null;
+      var r = await flAsk(q), u = 'data:image/jpeg;base64,' + r.image, i = await flLoad(u); if (me !== fl) return false;
+      if (o.clear) me.art = {}; else me.art = Object.assign({}, me.art); me.art[k] = { img: i, src: u, t: t }; me.fast = false; done = true; flView(); $('.fl-view', fd).scrollIntoView({ block: 'nearest' }); await flCheck(me.art[k]);
+    } catch (e) { if (me === fl) { if (e.code === 'slow') me.fast = true; flErr(e.say || why(e)); } } finally { if (me === fl) flBusy(''); }
+    return done && me === fl;
+  }
+  /* הבינה המלאכותית מציירת גם את האותיות, ולכן קוראים את הפלייר שוב ומשווים לטקסטים */
+  async function flCheck(a) {
+    var me = fl; flBusy('הפלייר מוכן. בודקים שכל מילה ומספר נכונים…');
+    try { var o = await flAsk({ mode: 'check', image: await flShot(a.img, 1920), texts: a.t }); a.bad = o.problems || []; if (me === fl) { flView(); flNote(a.bad.length ? '' : 'בדקנו את הטקסט ולא מצאנו טעויות. לפני הפרסום כדאי לעבור גם בעצמך על המחיר, התאריכים והטלפון.'); } }
+    catch (e) { if (me === fl) flNote('הבדיקה האוטומטית של הטקסט לא הצליחה. חשוב לעבור בעצמך על כל מילה, מחיר, תאריך וטלפון לפני הפרסום.'); }
+  }
+  function flSnap() { return { deal: Object.assign({}, fl.deal), f: Object.assign({}, fl.f, { items: fl.f.items.slice(), caption: $('#fl-caption').value }), tpl: fl.tpl, size: fl.size, art: fl.art, ref: fl.ref, bg: fl.bg, check: fl.check }; }
+  function flPut(s) { Object.assign(fl, s); flFill(); flRefShow(); flView(); }
+  /* משנים, יוצרים, ואם היצירה נכשלה חוזרים למה שהיה */
+  async function flTry(was, o) {
+    var me = fl; flFill(); flRefShow(); if (await flArt(o)) { me.was = was; $('#fl-undo').disabled = false; return true; }
+    if (me === fl) flPut(was); return false;
+  }
+  $('#fl-undo').onclick = function () { if (!fl.was) return; flPut(fl.was); fl.was = null; this.disabled = true; flErr(); flNote('השינוי בוטל.'); };
+  $('#fl-redo').onclick = async function () {
+    var t = $('#fl-fix').value.trim(), me = fl, a = flCur(); flErr(); flNote(); if (!t) { flErr('כתבי מה לשנות.'); return $('#fl-fix').focus(); }
+    if (!a) return flErr('קודם יוצרים את הפלייר בסגנון ובגודל האלה.');
+    var was = flSnap(); fl.f.caption = was.f.caption; flBusy('קוראים את הבקשה שלך…');
+    try {
+      var d = Object.assign({}, fl.deal, fl.f, { style: fl.tpl, image_prompt: fl.f.prompt, with_meital: !!fl.ref }); delete d.prompt;
+      var o = await flAsk({ mode: 'edit', notes: t, draft: d, has_ref: !!fl.ref, image: await flShot(a.img, 1100) }); if (me !== fl) return;
     } catch (e) { if (me === fl) { flErr(e.say || why(e)); flBusy(''); } return; }
-    if (o.photo === 'new') await flPhoto(); else if (o.photo === 'edit') await flPhoto(o.photo_edit); else flBusy('');
-    if (me === fl) $('.fl-view', fd).scrollIntoView({ block: 'nearest' });
+    fl.deal = o.deal; fl.f = o.flyer; fl.check = o.check || []; if (!o.me && fl.ref) { fl.ref = null; o.art = 'new'; }
+    if (o.tpl === 'me' && !fl.ref) o.tpl = was.tpl === 'me' ? 'bold' : was.tpl; if (o.tpl !== fl.tpl) { fl.tpl = o.tpl; o.art = 'new'; }
+    var df = flDiff(a.t, flTexts()), ok = true;
+    if (o.art === 'new') { if (o.flyer.prompt !== was.f.prompt) fl.bg = null; ok = await flTry(was, { clear: true }); }
+    else if (o.art === 'edit' || df.length) ok = await flTry(was, { base: a, change: [o.art === 'edit' ? o.change : ''].concat(df).join(' ').trim(), clear: true });
+    else { fl.was = was; flFill(); flView(); flBusy(''); flNote('הטקסט לאינסטגרם עודכן.'); }
+    if (me !== fl || !ok) return; $('#fl-fix').value = ''; if (o.note) flNote(o.note + ' ' + $('#fl-note').textContent);
   };
+  async function flApply() {
+    var a = flCur(), was; if (!a) return flErr('קודם יוצרים את הפלייר בסגנון ובגודל האלה.'); var df = flDiff(a.t, flTexts()); if (!df.length) return flErr('עוד לא שינית פרטים.');
+    was = flSnap(); if (await flArt({ base: a, change: df.join(' '), clear: true })) { fl.was = was; $('#fl-undo').disabled = false; }
+  }
+  $('#fl-apply').onclick = $('#fl-apply2').onclick = flApply;
+  $('#fl-mend').onclick = function () { var a = flCur(); if (a && a.bad) flTry(flSnap(), { base: a, change: a.bad.map(function (x) { return x.fix; }).join(' ') }); };
+  $('#fl-make').onclick = function () { var b = flOther(); flArt(b ? { base: b, resize: true } : {}); };
   async function flBetter() {
     var t = ff.notes.value.trim(), me = fl; flErr(); if (!sb) return flErr('הפליירים פועלים רק באתר המחובר.'); if (t.length < 4) return flErr('כתבי כמה מילים על הדיל.');
     flBusy('משדרגים את הטקסט…');
-    try { var o = await flAsk({ mode: 'enhance', notes: t }); if (me !== fl) return; if (!fl.better) fl.raw = t; fl.better = true; ff.notes.value = o.text; flMiss(o.missing || []); flShow(); }
+    try { var o = await flAsk({ mode: 'enhance', notes: t }); if (me !== fl) return; if (!fl.better) fl.raw = t; fl.better = true; ff.notes.value = o.text; flList('#fl-miss', o.missing || []); flShow(); }
     catch (e) { if (me === fl) flErr(e.say || why(e)); } finally { if (me === fl) flBusy(''); }
     if (me === fl && fl.better) { var n = $('#fl-notes'); n.style.height = 'auto'; n.style.height = Math.min(n.scrollHeight + 4, 520) + 'px'; n.focus({ preventScroll: true }); }
   }
-  $('#fl-back').onclick = function () { ff.notes.value = fl.raw; fl.better = false; flMiss([]); flShow(); };
-  async function flRef(f, now) {
-    if (!f) return; flErr(); var me = fl;
-    try { var b = await shrink(f, 1400), r = { type: b.type, data: await b64(b) }; } catch (e) { return flErr(BADPIC); }
-    if (me !== fl) return; if (now) flKeep(); fl.ref = r; fl.tpl = 'me'; flRefShow(); if (now) { await flDraw(); await flPhoto(); }
-  }
-  $('#fl-ref0').onchange = async function () { var f = this.files[0]; await flRef(f, false); this.value = ''; };
-  $('#fl-ref1').onchange = async function () { var f = this.files[0]; await flRef(f, true); this.value = ''; };
-  fd.querySelectorAll('.fl-noref').forEach(function (b) { b.onclick = async function () { if (fl.f) flKeep(); fl.ref = null; if (fl.tpl === 'me') fl.tpl = 'bold'; flRefShow(); if (fl.f) { await flDraw(); await flPhoto(); } }; });
+  $('#fl-back').onclick = function () { ff.notes.value = fl.raw; fl.better = false; flList('#fl-miss', []); flShow(); };
+  async function flPic(f) { var me = fl; flErr(); try { var b = await shrink(f, 1600), r = { type: b.type, data: await b64(b) }; } catch (e) { if (me === fl) flErr(BADPIC); return null; } return me === fl ? r : null; }
+  $('#fl-ref0').onchange = async function () { var f = this.files[0], r = f && await flPic(f); this.value = ''; if (r) { fl.ref = r; fl.tpl = 'me'; flRefShow(); flView(); } };
+  $('#fl-ref1').onchange = async function () { var f = this.files[0], r = f && await flPic(f); this.value = ''; if (r) { var was = flSnap(); fl.ref = r; fl.tpl = 'me'; flTry(was, { clear: true }); } };
+  $('#fl-file').onchange = async function () { var f = this.files[0], r = f && await flPic(f); this.value = ''; if (r) { var was = flSnap(); fl.bg = r; flTry(was, { clear: true }); } };
+  $('#fl-nobg').onclick = function () { var was = flSnap(); fl.bg = null; flTry(was, { clear: true }); };
+  $('#fl-again').onclick = function () { flTry(flSnap(), {}); };
+  fd.querySelectorAll('.fl-noref').forEach(function (b) { b.onclick = function () { var was = fl.f && flSnap(); fl.ref = null; if (fl.tpl === 'me') fl.tpl = 'bold'; if (was) flTry(was, { clear: true }); else { flRefShow(); flView(); } }; });
   async function flMake() {
     var t = ff.notes.value.trim(), me = fl; flErr(); if (!sb) return flErr('הפליירים פועלים רק באתר המחובר.'); if (t.length < 4) return flErr('כתבי כמה מילים על הדיל.');
     flBusy('כותבים את הפלייר בסגנון שלך…');
-    try { var o = await flAsk({ mode: 'flyer', notes: t }); if (me !== fl) return; fl.deal = o.deal; fl.f = o.flyer; fl.check = o.check || []; flFill(); flShow(); fd.scrollTop = 0; $('#fl-title').focus({ preventScroll: true }); await flDraw(); }
+    try { var o = await flAsk({ mode: 'flyer', notes: t }); if (me !== fl) return; fl.deal = o.deal; fl.f = o.flyer; fl.check = o.check || []; flFill(); flShow(); fd.scrollTop = 0; $('#fl-title').focus({ preventScroll: true }); }
     catch (e) { if (me === fl) { flErr(e.say || why(e)); flBusy(''); } return; }
-    await flPhoto();
+    await flArt();
   }
-  function flBlob(size) { var c = document.createElement('canvas'); return flPaint(c, size).then(function () { return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', .92); }); }); }
   $('#fly').onclick = function () { flOpen(''); };
   fd.addEventListener('cancel', function (e) { e.preventDefault(); if (!fl.busy && !fl.f) flEnd(); });
   fd.addEventListener('close', function () { if (!fd.open && (fl.busy || fl.f)) fd.showModal(); });
-  $('#fl-no').onclick = flEnd; $('#fl-again').onclick = function () { flKeep(); flPhoto(); }; $('#fl-skip').onclick = function () { if (fl.better) flBetter(); else flMake(); };
-  ['tpl', 'size'].forEach(function (k) { $('#fl-' + k).onclick = function (e) { var b = e.target.closest('button'); if (b) { fl[k] = b.dataset.v; flDraw(); } }; });
-  fe.oninput = function () { flRead(); flDraw(); }; fe.onsubmit = ff.onsubmit = function (e) { e.preventDefault(); };
-  $('#fl-file').onchange = async function () { var f = this.files[0]; if (!f) return; flErr(); try { var i = await createImageBitmap(await shrink(f, 2400)); flKeep(); fl.img = i; fl.mine = true; await flDraw(); } catch (e) { flErr(BADPIC); } this.value = ''; };
+  $('#fl-no').onclick = flEnd; $('#fl-skip').onclick = function () { if (fl.better) flBetter(); else flMake(); };
+  ['tpl', 'size'].forEach(function (k) { $('#fl-' + k).onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return; flErr(); flNote();
+    if (b.dataset.v === 'me' && !fl.ref) return flErr('כדי להופיע בפלייר צריך להוסיף תמונה שלך, בכפתור למטה.');
+    fl[k] = b.dataset.v; flView();
+  }; });
+  fe.oninput = function () { flRead(); flView(); }; fe.onsubmit = ff.onsubmit = function (e) { e.preventDefault(); };
   $('#fl-copy').onclick = async function () { var t = $('#fl-caption'), b = this; try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); } b.textContent = 'הועתק'; setTimeout(function () { b.textContent = 'העתקת הטקסט'; }, 1800); };
+  function flReady() { flErr(); if (!flCur()) flErr('קודם יוצרים את הפלייר בסגנון ובגודל האלה.'); else if (flStale()) flErr('שינית פרטים שעוד לא נכנסו לפלייר. לחצי "עדכון הפלייר לפי הפרטים".'); else return true; }
+  async function flBlob(a) { return (await fetch(a.src)).blob(); }
   $('#fl-go').onclick = async function () {
-    if (!fl.f) return fl.better ? flMake() : flBetter(); flErr();
-    var b = await flBlob(fl.size), a = document.createElement('a'), u = URL.createObjectURL(b); a.href = u; a.download = 'meitalis-' + (fl.deal.start_date || 'flyer') + '-' + fl.size + '.jpg'; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 10000);
+    if (!fl.f) return fl.better ? flMake() : flBetter(); if (!flReady()) return;
+    var b = await flBlob(flCur()), a = document.createElement('a'), u = URL.createObjectURL(b); a.href = u; a.download = 'meitalis-' + (fl.deal.start_date || 'flyer') + '-' + fl.size + '.jpg'; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 10000);
   };
   $('#fl-site').onclick = async function () {
-    var d = Object.assign({}, fl.deal), ck = fl.check, b = await flBlob('post'); if (d.start_date && !d.expires_on) { var x = new Date(d.start_date + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); d.expires_on = x.toISOString().slice(0, 10); }
+    if (!flReady()) return; var p = fl.art[fl.tpl + '|post'] || flCur(), d = Object.assign({}, fl.deal), ck = fl.check, b = await shrink(await flBlob(p)); if (d.start_date && !d.expires_on) { var x = new Date(d.start_date + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); d.expires_on = x.toISOString().slice(0, 10); }
     flEnd(); $('#add').onclick(); sm.deal = d; sm.check = ck; sm.blob = b; sm.url = URL.createObjectURL(b); smShow();
   };
 
