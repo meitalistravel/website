@@ -72,7 +72,7 @@
     e.preventDefault(); var r = await sb.auth.updateUser({ password: e.target.password.value });
     if (r.error) $('.quiz__err', e.target).textContent = 'הסיסמה לא נשמרה. בחרי סיסמה אחרת, ארוכה יותר.'; else { history.replaceState(null, '', location.pathname); enter(); }
   };
-  $('#logout').onclick = async function () { sessionStorage.removeItem('mt_demo_in'); if (sb) await sb.auth.signOut({ scope: 'local' }); deals = []; $('#rows').innerHTML = ''; show('login'); };
+  $('#logout').onclick = async function () { sessionStorage.removeItem('mt_demo_in'); if (sb) await sb.auth.signOut({ scope: 'local' }); deals = []; $('#rows').innerHTML = ''; if (!$('#reels').hidden) rlView(false); show('login'); };
 
   /* ---- שינוי סיסמה ---- */
   var pass = $('#pass'), pf = $('#pass-form');
@@ -240,7 +240,7 @@
   async function rlLoad() {
     if (!sb) return;
     try { reels = must(await sb.from('reels').select('*').order('sort_order').order('created_at', { ascending: false })); } catch (e) { return toast(why(e), true); }
-    $('#reels').hidden = false;
+    $('#go-reels').hidden = false;
     $('#rl-rows').innerHTML = reels.length ? reels.map(function (d, i) {
       return '<li class="row' + (d.is_active ? '' : ' off') + '"><img src="' + esc(MT.img(d.image_url, '../')) + '" alt=""><div><h2>' + esc(d.caption) + '</h2><p><a class="link" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer">פתיחה באינסטגרם</a></p><p class="st' + (d.is_active ? '' : ' no') + '">' + (d.is_active ? 'מוצג באתר' : 'מוסתר') + '</p></div>' +
         '<div class="acts" data-i="' + i + '"><button data-a="edit">עריכה</button><button data-a="toggle">' + (d.is_active ? 'הסתרה' : 'הצגה') + '</button><button data-a="up" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>↑</button><button data-a="down" aria-label="הזזה למטה"' + (i < reels.length - 1 ? '' : ' disabled') + '>↓</button><button data-a="del" class="del">מחיקה</button></div></li>';
@@ -313,6 +313,12 @@
     } catch (e) { if (me === rl) rlErr(mov ? 'לא הצלחתי לפתוח את הסרטון. נסי קובץ MP4, או תמונה במקום.' : BADPIC); }
     if (me === rl) { rlBusy(''); rlPic(); }
   };
+  /* מסך נפרד. גם כפתור החזרה של הטלפון מחזיר לדילים */
+  function rlView(on) { $('#panel').classList.toggle('on-reels', on); $('#reels').hidden = !on; $('#p-title').textContent = on ? 'סרטונים מהאינסטגרם' : 'הדילים שלי'; toast(''); scrollTo(0, 0); $('#p-title').focus({ preventScroll: true }); }
+  $('#go-reels').onclick = function () { history.pushState({ reels: 1 }, ''); rlView(true); };
+  $('#reels-back').onclick = function () { history.back(); };
+  addEventListener('popstate', function () { var on = !!(history.state && history.state.reels); if (on === $('#reels').hidden) rlView(on); });
+  if (history.state && history.state.reels) history.replaceState(null, '');
   $('#reel-add').onclick = function () { rlOpen(); };
   $('#rl-no').onclick = rlEnd;
   rd.addEventListener('cancel', function (e) { e.preventDefault(); if (!rl.busy) rlEnd(); });
@@ -329,7 +335,7 @@
       if (me.image) { up.push(d.image_url = await rlUp(me.image)); d.video_url = ''; if (me.video) up.push(d.video_url = await rlUp(me.video)); }
       if (me.d) d.id = me.d.id; else { d.is_active = true; d.sort_order = Math.min.apply(null, [1].concat(reels.map(function (x) { return x.sort_order; }))) - 1; }
       await rlSave(d); if (me.d && me.image) await rlDrop([me.d.image_url, me.d.video_url]);
-      if (me === rl) rlEnd(); toast(me.d ? 'הסרטון עודכן' : 'הסרטון נוסף לאתר'); await rlLoad(); $('#reels').scrollIntoView();
+      if (me === rl) rlEnd(); toast(me.d ? 'הסרטון עודכן' : 'הסרטון נוסף לאתר'); await rlLoad(); scrollTo(0, 0);
     } catch (x) { await rlDrop(up); if (me === rl) { rlBusy(''); rlErr(why(x)); } }
   };
 

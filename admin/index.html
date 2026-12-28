@@ -36,9 +36,9 @@
   </section>
 
   <section id="panel" hidden>
-    <header class="bar"><h1>הדילים שלי</h1><div><a class="link" href="../" target="_blank">צפייה באתר</a><button class="link" id="chpass" type="button">שינוי סיסמה</button><button class="link" id="logout" type="button">יציאה</button></div></header>
+    <header class="bar"><h1 id="p-title" tabindex="-1">הדילים שלי</h1><div><a class="link" href="../" target="_blank">צפייה באתר</a><button class="link" id="chpass" type="button">שינוי סיסמה</button><button class="link" id="logout" type="button">יציאה</button></div></header>
     <p id="toast" class="toast" role="status"></p>
-    <div class="adds"><button class="btn" id="add" type="button">+ דיל חדש</button><button class="btn btn--ghost" id="fly" type="button">יצירת פלייר</button></div>
+    <div class="adds"><button class="btn" id="add" type="button">+ דיל חדש</button><button class="btn btn--ghost" id="fly" type="button">יצירת פלייר</button><button class="btn btn--ghost" id="go-reels" type="button" hidden>סרטונים מאינסטגרם</button></div>
     <div class="ai" id="ai" hidden>
       <div class="ai__top"><b id="ai-t">בינה מלאכותית: שימוש החודש</b><button class="link" id="ai-set" type="button">הגדרות ותקציב</button></div>
       <div class="ai__bar" id="ai-bar" role="progressbar" aria-labelledby="ai-t" aria-valuemin="0" aria-valuemax="100"><i></i></div>
@@ -46,8 +46,9 @@
       <div class="ai__fund"><p id="ai-left"></p><button class="btn btn--ghost" id="ai-add" type="button">הוספת כסף</button></div>
     </div>
     <ul id="rows" class="rows"></ul>
-    <section id="reels" aria-labelledby="rl-h" hidden>
-      <h2 class="h" id="rl-h">סרטונים מהאינסטגרם</h2><p>מופיעים באתר תחת "בואו לטייל איתי". הראשון ברשימה מופיע ראשון.</p>
+    <section id="reels" aria-labelledby="p-title" hidden>
+      <button class="link" id="reels-back" type="button">→ חזרה לדילים</button>
+      <p>מופיעים באתר תחת "בואו לטייל איתי". הראשון ברשימה מופיע ראשון.</p>
       <button class="btn" id="reel-add" type="button">+ סרטון מאינסטגרם</button>
       <ul id="rl-rows" class="rows"></ul>
     </section>
