@@ -74,15 +74,25 @@
   <div class="quiz ed">
     <h2 id="fl-title" tabindex="-1">פלייר חדש</h2>
     <form id="fl-form" novalidate>
-      <label class="f"><span>ספרי על הדיל בכמה מילים</span><textarea name="notes" rows="5" maxlength="3000" placeholder="למשל: אתונה 12 עד 16 באפריל 2027, טיסה ישירה, מלון 4 כוכבים במרכז עם ארוחת בוקר, 599 יורו לאדם"></textarea></label>
-      <p class="check__note">כדאי לכתוב תאריכים, מחיר ומה כלול. אפשר גם לתאר איזו תמונה בא לך ברקע.</p>
+      <label class="f"><span>ספרי על הדיל בכמה מילים</span><textarea name="notes" id="fl-notes" rows="7" maxlength="3000" placeholder="למשל: אתונה 12 עד 16 באפריל 2027, טיסה ישירה, מלון 4 כוכבים במרכז עם ארוחת בוקר, 599 יורו לאדם"></textarea></label>
+      <p class="check__note" id="fl-tip">כותבים בקצרה ולוחצים על "שדרוג הטקסט". הוא יהפוך לתיאור מלא בסגנון שלך, ואפשר לתקן אותו לפני שיוצרים את הפלייר.</p>
+      <div class="sm-check" id="fl-miss" hidden><h3>כדאי להוסיף לטקסט</h3><ul></ul></div>
+      <button type="button" class="link" id="fl-back" hidden>חזרה למה שכתבתי</button>
+      <div class="fl-me"><img class="fl-ref" alt="התמונה שלך" hidden><div><label class="btn btn--ghost up__btn"><span>להוסיף תמונה שלי לפלייר</span><input type="file" id="fl-ref0" accept="image/*"></label><button type="button" class="link fl-noref" hidden>בלי התמונה שלי</button></div></div>
+      <p class="check__note">לא חובה. הבינה המלאכותית תשלב אותך ברקע של היעד. בוחרים תמונה ברורה של הפנים, ורק שלך או של מישהי בוגרת שהסכימה.</p>
     </form>
     <div id="fl-out" hidden>
       <div class="sm-check" id="fl-check" hidden><h3>כדאי לבדוק</h3><ul></ul></div>
-      <div class="fl-tabs"><div role="group" aria-label="סגנון" id="fl-tpl"><button type="button" data-v="bold">בולט</button><button type="button" data-v="lux">יוקרתי</button><button type="button" data-v="cream">קרם</button></div><div role="group" aria-label="גודל" id="fl-size"><button type="button" data-v="post">פוסט</button><button type="button" data-v="story">סטורי</button></div></div>
+      <div class="fl-tabs"><div role="group" aria-label="סגנון" id="fl-tpl"><button type="button" data-v="bold">בולט</button><button type="button" data-v="lux">יוקרתי</button><button type="button" data-v="cream">קרם</button><button type="button" data-v="me">איתי</button></div><div role="group" aria-label="גודל" id="fl-size"><button type="button" data-v="post">פוסט</button><button type="button" data-v="story">סטורי</button></div></div>
       <div class="fl-view"><canvas id="fl-cv" role="img"></canvas></div>
-      <div class="fl-acts"><button type="button" class="btn btn--ghost" id="fl-again">תמונה אחרת</button><label class="btn btn--ghost up__btn">תמונה שלי<input type="file" id="fl-file" accept="image/*"></label></div>
-      <details class="faq"><summary>עריכת הטקסט בפלייר</summary><form id="fl-edit" novalidate>
+      <label class="f"><span>רוצה לשנות משהו? כתבי כאן</span><textarea id="fl-fix" rows="3" maxlength="1500" placeholder="למשל: רקע בשקיעה, הלוגו למעלה מימין, כותרת קצרה יותר, צבע טורקיז"></textarea></label>
+      <div class="fl-acts"><button type="button" class="btn" id="fl-redo">עדכון הפלייר</button><button type="button" class="btn btn--ghost" id="fl-undo" disabled>ביטול השינוי</button></div>
+      <p class="check__note" id="fl-note" role="status"></p>
+      <div class="fl-acts"><button type="button" class="btn btn--ghost" id="fl-again">תמונה אחרת</button><label class="btn btn--ghost up__btn">רקע משלי<input type="file" id="fl-file" accept="image/*"></label></div>
+      <div class="fl-me"><img class="fl-ref" alt="התמונה שלך" hidden><div><label class="btn btn--ghost up__btn"><span>להוסיף אותי</span><input type="file" id="fl-ref1" accept="image/*"></label><button type="button" class="link fl-noref" hidden>בלי התמונה שלי</button></div></div>
+      <details class="faq"><summary>עריכה ידנית של הטקסט והלוגו</summary><form id="fl-edit" novalidate>
+        <div class="two"><label class="f"><span>מיקום הלוגו</span><select name="logo"><option value="auto">רגיל</option><option value="top-right">למעלה מימין</option><option value="top-center">למעלה באמצע</option><option value="top-left">למעלה משמאל</option><option value="bottom-right">למטה מימין</option><option value="bottom-center">למטה באמצע</option><option value="bottom-left">למטה משמאל</option></select></label><label class="f"><span>גודל הלוגו</span><input name="logo_size" type="range" min="0.7" max="1.6" step="0.1"></label></div>
+        <label class="f"><span>גודל הכותרת</span><input name="hook_size" type="range" min="0.7" max="1.3" step="0.05"></label>
         <label class="f"><span>כותרת</span><input name="hook" maxlength="60"></label>
         <label class="f"><span>יעדים</span><input name="places" maxlength="44"></label>
         <div class="two"><label class="f"><span>תאריך יציאה</span><input name="start_date" type="date"></label><label class="f"><span>תאריך חזרה</span><input name="end_date" type="date"></label></div>
@@ -99,6 +109,7 @@
     <p class="quiz__err" role="alert"></p>
     <button type="button" class="btn btn--ghost err-fund" hidden>הוספת כסף</button>
     <div class="quiz__nav ed__nav"><button type="button" class="btn" id="fl-go">יצירת הפלייר</button><button type="button" class="btn btn--ghost" id="fl-no">סגירה</button></div>
+    <button type="button" class="link" id="fl-skip">יצירה בלי שדרוג</button>
   </div>
 </dialog>
 <dialog class="modal" id="editor" aria-labelledby="ed-title">

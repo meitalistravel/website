@@ -32,7 +32,7 @@ When the DNS check passes, tick **Enforce HTTPS**.
 3. In the control room > "הגדרות ותקציב": paste one OpenAI API key (platform.openai.com/api-keys, permission "All") and set the monthly budget in dollars. It writes the text (`gpt-6.2-sol`, a few cents) and makes the flyer photos (`gpt-image-2.6-sunburst`, about 7 cents each). A ChatGPT subscription is separate: the API account needs its own credit. OpenAI may ask to verify the organization before it makes images.
 4. "הוספת כסף" opens OpenAI's billing page. OpenAI does not let the site read the balance, so type it there after each top-up; the site counts down from it and warns below $2.
 
-The key sits encrypted in Supabase Vault and never returns to the browser. The budget counts this site only, by calendar month in Israel. The last action before the limit can pass it by a few cents. The words, price and logo on a flyer are drawn by `js/flyer.js`, not by the photo AI, so they are always exact.
+The key sits encrypted in Supabase Vault and never returns to the browser. The budget counts this site only, by calendar month in Israel. The last action before the limit can pass it by a few cents. The words, price and logo on a flyer are drawn by `js/flyer.js`, not by the photo AI, so they are always exact. When Meital adds her own photo, OpenAI blends her into the destination picture; the photo is sent for that request only and the site does not store it.
 
 ## Control room
 `https://meitalistravel.com/admin/` (also linked at the bottom of the site).

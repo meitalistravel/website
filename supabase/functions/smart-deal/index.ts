@@ -1,4 +1,4 @@
-// שלושה מצבים: דיל מתוך פלייר והערות, טקסט לפלייר חדש (flyer), ותמונה לפלייר (image). לא שומר כלום: השמירה רק אחרי אישור בחדר הבקרה.
+// המצבים: דיל מתוך פלייר והערות, שדרוג הטקסט של מיטל (enhance), טקסט לפלייר חדש (flyer), תמונה לפלייר (image), ושינוי בפלייר מוכן (edit). לא שומר כלום: השמירה רק אחרי אישור בחדר הבקרה.
 // מפתח ה-API והתקציב מוגדרים בחדר הבקרה (supabase/smart-deal.sql). הכניסה של מיטל מגיעה ב-x-user-token ונבדקת כאן (is_admin). ב-Authorization עובר רק המפתח הציבורי, כדי ש-"Verify JWT" יישאר דלוק.
 import { z } from "npm:zod@4.6.7";
 
@@ -62,6 +62,27 @@ const Flyer = Draft.extend({
 });
 type Flyer = z.infer<typeof Flyer>;
 
+const Better = z.object({
+  readable: z.boolean().describe("false only if the notes do not describe a trip or a deal at all"),
+  text: z.string().describe("The full improved deal text in Hebrew, up to 1800 characters"),
+  missing: z.array(z.string()).describe("Up to 4 short Hebrew questions about facts that a customer needs and the notes lack"),
+});
+
+const LOGO = ["auto", "top-right", "top-center", "top-left", "bottom-right", "bottom-center", "bottom-left"] as const;
+const Edit = Flyer.extend({
+  style: z.enum(["bold", "lux", "cream", "me"]),
+  look: z.object({
+    logo: z.enum(LOGO), logo_size: z.number().describe("0.7 to 1.6, 1 is normal"), hook_size: z.number().describe("0.7 to 1.3, 1 is normal"),
+    accent: z.string().nullable().describe("Highlight color as #rrggbb, null for the design's own color"),
+    photo_y: z.number().nullable().describe("Which part of the photo shows when it is cropped: 0 is its top, 100 its bottom, null is automatic"),
+  }),
+  photo: z.enum(["keep", "edit", "new"]),
+  photo_edit: z.string().describe("English instruction for editing the current photo, empty unless photo is edit"),
+  with_meital: z.boolean().describe("Whether Meital should appear in the photo from now on"),
+  note: z.string().describe("One short Hebrew sentence to Meital only if part of the request could not be done. Otherwise empty"),
+});
+type Edit = z.infer<typeof Edit>;
+
 const SYSTEM = `You prepare travel deals for the website of Meital Alon, an Israeli travel agent. You get a flyer image, notes from Meital, or both, and sometimes the current draft that she wants changed. You return the finished deal in Hebrew.
 
 Facts
@@ -102,17 +123,53 @@ image_prompt
 - One real, recognizable view of the actual destination (the main one if there are several), as a professional travel photographer would shoot it, true to the season and the place. Name the landmark or landscape, the time of day, the light and the colors. If Meital describes a picture she wants, follow that.
 - Two to three sentences, subject only. No text, logos, brands, hotel names or recognizable people.`;
 
+const ENHANCE = `Now you only improve Meital's rough notes, before a flyer is made from them. Return one clear, detailed deal text in Hebrew that she can read, correct and approve.
+- Order it like her flyers, each part on its own line: an opening line in her voice, the destination and places, dates with days and nights, flights and baggage, hotel and board, extras and gifts, who it suits, the price and what it refers to. Skip a part that the notes say nothing about.
+- Make every fact she gave specific and attractive. You may work out the number of days and nights from the dates. Add one or two sentences on what the place itself is known for, so there is atmosphere, but only things that are generally true of the destination.
+- Never add a flight, hotel, baggage, meal, transfer, tour, gift, price, date, number of places or any other promise that she did not write. What a customer would need and is not there goes to "missing" as a short question, not into the text.
+- End with one line that starts with "תמונה לרקע:" and describes a beautiful, recognizable view that fits. If she described a picture, use hers.
+- Plain text, no emojis, no hashtags, no markdown.`;
+
+const EDIT = `You get a finished flyer and Meital's request to change it, usually with a picture of how it looks now. Return the whole flyer after the change.
+- Change only what she asks for. Copy every other field exactly as it is, also the caption, unless the change makes a fact in the caption wrong.
+- A fact she states in the request (price, date, hotel) is correct. Update it everywhere it appears. If she only asks for better wording, keep the facts.
+- style is the design: bold is dark blue and pink, lux is a full photo with little text, cream is light with an arch, me shows Meital on the left with the text in a white bubble. Change it only if she asks for another style.
+- look moves and sizes things. Colors she names become accent as a hex value. Logo positions are the ones in the list; choose the nearest one.
+- photo: "keep" when the background does not change. "edit" to change something in the current photo (light, sky, colors, add or remove an object) and write photo_edit. "new" for a different view, and then write a new image_prompt.
+- with_meital: keep the current value unless she asks to be added or removed. She can be added only if a reference photo exists. If she asks and there is none, say in "note" to press "להוסיף אותי". When this value changes, photo is "new".
+- The phone number, the code word sentence, the logo's drawing and the small print cannot be changed here. If she asks for something impossible, do the rest and explain in "note".
+- "check" holds only problems created by this change.`;
+
 const SCENE = " Premium travel magazine photograph, vertical 4:5, shot on a full-frame camera, natural believable light, rich but realistic color, fine detail. The upper 40 percent is calm open sky with nothing in it. The main subject sits in the middle of the frame. The lowest quarter is simple and uncluttered. No text, no letters, no logos, no watermark, no borders, no people in the foreground.";
 
-async function picture(key: string, prompt: string) {
-  // 4:5 ובגובה מלא של סטורי. בערך 7 סנט לתמונה
-  const o = await openai(key, "/images/generations", { model: IMAGE_MODEL, prompt: prompt + SCENE, size: "1536x1920", quality: "high", output_format: "jpeg", output_compression: 90, n: 1 }, 125_000);
+const SCENE_ME = " Premium travel magazine photograph, vertical 4:5, natural believable light, rich but realistic color. The woman from the reference photo is in the foreground on the left third of the frame, seen from the waist up, relaxed and friendly, looking at the camera, the top of her head about 28 percent below the top edge. Keep her identity exactly as in the reference: the same face, features, skin, age, body and hair, without beautifying or slimming. If the reference shows swimwear, dress her in a light modest summer outfit; otherwise keep her own clothes. The right half of the frame is only the simple bright view of the destination behind her, with nothing important in it. The light on her matches the place. No other people nearby. No text, no letters, no logos, no watermark, no borders.";
+
+async function picture(key: string, prompt: string, ref: string, base: string) {
+  // 4:5 ובגובה מלא של סטורי. בערך 7 סנט לתמונה, ועוד קצת כשמצרפים תמונות. store: false כדי שתמונה של מיטל לא תישמר לעריכות המשך
+  const text = base ? prompt + " Change only this and keep everything else in the first image the same: composition, view, light and any person in it." + (ref ? " The second image is a reference for the woman's identity. Keep her face exactly the same." : "") + " No text, letters or logos."
+    : prompt + (ref ? SCENE_ME : SCENE);
+  const images = [base, ref].filter(Boolean).map((image_url) => ({ image_url }));
+  const o = await openai(key, images.length ? "/images/edits" : "/images/generations", {
+    model: IMAGE_MODEL, prompt: text, size: "1536x1920", quality: "high", output_format: "jpeg", output_compression: 90, n: 1, ...(images.length ? { images, store: false } : {}),
+  }, 130_000);
   const u = o.usage ?? {}, i = u.input_tokens ?? 300, img = u.input_tokens_details?.image_tokens ?? 0, out = u.output_tokens ?? 2300;
   await db("ai_record", { p_model: IMAGE_MODEL, p_in: i, p_out: out, p_cost: ((i - img) * 5 + img * 8 + out * 30) / 1e6 });
   const image = o.data?.[0]?.b64_json;
   if (typeof image !== "string" || !image) throw new Fail("retry");
   return { image };
 }
+
+const within = (n: number, a: number, b: number) => Math.min(b, Math.max(a, Number.isFinite(n) ? n : 1));
+function layout(e: Edit) {
+  const l = e.look;
+  return {
+    tpl: e.style, photo: e.photo === "edit" && !e.photo_edit.trim() ? "keep" : e.photo, photo_edit: cut(e.photo_edit, 1200), me: e.with_meital, note: cut(e.note, 220),
+    look: { logo: l.logo, logo_size: within(l.logo_size, 0.7, 1.6), hook_size: within(l.hook_size, 0.7, 1.3), accent: /^#[0-9a-f]{6}$/i.test(l.accent ?? "") ? l.accent : null, photo_y: l.photo_y === null ? null : within(l.photo_y, 0, 100) },
+  };
+}
+
+const isImage = (i: Json) => i && ["image/webp", "image/jpeg", "image/png"].includes(i.type) && typeof i.data === "string" && i.data.length <= MAX_IMAGE && /^[A-Za-z0-9+/=]+$/.test(i.data);
+const url = (i: Json) => i ? `data:${i.type};base64,${i.data}` : "";
 
 function design(f: Flyer) {
   return {
@@ -198,25 +255,26 @@ Deno.serve(async (req) => {
     if (body?.mode === "image") {
       const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
       if (prompt.length < 5 || prompt.length > 1600) return send({ error: "input" }, 400);
-      return send(await picture(ai.key, prompt));
+      if ((body.ref && !isImage(body.ref)) || (body.base && !isImage(body.base))) return send({ error: "input" }, 400);
+      return send(await picture(ai.key, prompt, url(body.ref), url(body.base)));
     }
-    const flyer = body?.mode === "flyer", shape = flyer ? Flyer : Draft;
+    const mode = ["flyer", "enhance", "edit"].includes(body?.mode) ? body.mode : "deal", flyer = mode === "flyer" || mode === "edit";
+    const shape = { deal: Draft, flyer: Flyer, enhance: Better, edit: Edit }[mode as "deal"];
 
     const notes = typeof body?.notes === "string" ? body.notes.trim() : "";
     const image = body?.image, draft = body?.draft && typeof body.draft === "object" ? JSON.stringify(body.draft) : "";
-    const okImage = image && ["image/webp", "image/jpeg", "image/png"].includes(image.type) && typeof image.data === "string" && image.data.length <= MAX_IMAGE;
-    if ((image && !okImage) || (!image && !notes) || notes.length > MAX_NOTES || draft.length > 12000) return send({ error: "input" }, 400);
+    if ((image && !isImage(image)) || (!image && !notes) || (mode === "edit" && (!draft || !notes)) || notes.length > MAX_NOTES || draft.length > 12000) return send({ error: "input" }, 400);
 
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
     const content: Json[] = [];
-    if (image) content.push({ type: "input_image", image_url: `data:${image.type};base64,${image.data}`, detail: "high" });
-    content.push({ type: "input_text", text: `Today is ${today}.` + (draft ? `\n\n<current_draft>\n${draft}\n</current_draft>` : "") + `\n\n<notes_from_meital>\n${notes || "(none)"}\n</notes_from_meital>` });
+    if (image) content.push({ type: "input_image", image_url: url(image), detail: "high" });
+    content.push({ type: "input_text", text: `Today is ${today}.` + (draft ? `\n\n<current_draft>\n${draft}\n</current_draft>` : "") + (mode === "edit" ? `\n\nA reference photo of Meital ${body.has_ref ? "exists" : "does not exist"}.` : "") + `\n\n<notes_from_meital>\n${notes || "(none)"}\n</notes_from_meital>` });
 
     const { $schema: _, ...schema } = z.toJSONSchema(shape) as Json;
     const r = await openai(ai.key, "/responses", {
       model: MODEL, store: false, max_output_tokens: 16000, reasoning: { effort: "medium" },
-      instructions: flyer ? SYSTEM + "\n\n" + FLYER : SYSTEM, input: [{ role: "user", content }],
-      text: { format: { type: "json_schema", name: flyer ? "flyer" : "deal", strict: true, schema } },
+      instructions: [SYSTEM, mode === "deal" ? "" : FLYER, mode === "enhance" ? ENHANCE : mode === "edit" ? EDIT : ""].filter(Boolean).join("\n\n"), input: [{ role: "user", content }],
+      text: { format: { type: "json_schema", name: mode, strict: true, schema } },
     }, 120_000);
     // רושמים את העלות לפני הכול, גם אם התשובה לא שמישה. דולר למיליון: 2 קלט, 0.1 מהמטמון, 2.5 כתיבה למטמון, 10 פלט
     const u = r.usage ?? {}, tin = u.input_tokens ?? 0, hit = u.input_tokens_details?.cached_tokens ?? 0, put = u.input_tokens_details?.cache_write_tokens ?? 0, tout = u.output_tokens ?? 0;
@@ -225,8 +283,12 @@ Deno.serve(async (req) => {
     if (r.status !== "completed" || parts.some((c: Json) => c.type === "refusal")) { console.error("stop", r.status, r.incomplete_details?.reason); return send({ error: "retry" }, 502); }
     const out = shape.safeParse(JSON.parse(parts.map((c: Json) => c.type === "output_text" ? c.text : "").join("")));
     if (!out.success) { console.error("schema"); return send({ error: "retry" }, 502); }
+    if (mode === "enhance") {
+      const e = out.data as unknown as z.infer<typeof Better>;
+      return e.readable && e.text.trim() ? send({ text: cut(e.text, 2800), missing: e.missing.map((m) => cut(m, 120)).filter(Boolean).slice(0, 4) }) : send({ error: "unreadable" }, 422);
+    }
     if (!out.data.readable || Array.from(out.data.title.trim()).length < 2) return send({ error: "unreadable" }, 422);
-    return send({ ...tidy(out.data, today), ...(flyer ? { flyer: design(out.data as Flyer) } : {}) });
+    return send({ ...tidy(out.data, today), ...(flyer ? { flyer: design(out.data as Flyer) } : {}), ...(mode === "edit" ? layout(out.data as Edit) : {}) });
   } catch (e) {
     if (e instanceof Fail) return send({ error: e.code }, e.status);
     console.error(e instanceof Error ? e.name + ": " + e.message : e);
