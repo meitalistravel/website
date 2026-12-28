@@ -1,15 +1,36 @@
 // שלושה מצבים: דיל מתוך פלייר והערות, טקסט לפלייר חדש (flyer), ותמונה לפלייר (image). לא שומר כלום: השמירה רק אחרי אישור בחדר הבקרה.
 // מפתח ה-API והתקציב מוגדרים בחדר הבקרה (supabase/smart-deal.sql). הכניסה של מיטל מגיעה ב-x-user-token ונבדקת כאן (is_admin). ב-Authorization עובר רק המפתח הציבורי, כדי ש-"Verify JWT" יישאר דלוק.
-import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
-import { betaZodOutputFormat } from "npm:@anthropic-ai/sdk@1.25.0/helpers/beta/zod";
 import { z } from "npm:zod@4.6.7";
 
 const ORIGINS = ["https://meitalistravel.com", "http://localhost:3000"];
 const MAX_IMAGE = 7_000_000; // תווי base64, בערך 5MB
 const MAX_NOTES = 3000;
-const MODEL = "claude-opus-5-6";
-// דולר למיליון טוקנים. מודל גיבוי נספר לפי המחיר הגבוה
-const cost = (model: string, i: number, o: number) => model.startsWith(MODEL) ? (i * 4 + o * 20) / 1e6 : (i * 5 + o * 25) / 1e6;
+const API = Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1";
+const MODEL = "gpt-6.2-sol", IMAGE_MODEL = "gpt-image-2.6-sunburst";
+type Json = any; // תשובות של OpenAI ושל המסד
+
+class Fail extends Error { constructor(public code: string, public status = 502) { super(code); } }
+
+// מפתח אחד של OpenAI לכתיבה ולתמונות
+async function openai(key: string, path: string, body?: unknown, ms = 15_000): Promise<Json> {
+  const r = await fetch(API + path, {
+    method: body ? "POST" : "GET", signal: AbortSignal.timeout(ms), headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined,
+  });
+  const o = await r.json().catch(() => null);
+  if (r.ok && o) return o;
+  const e = o?.error ?? {}, code = String(e.code ?? ""), msg = String(e.message ?? "");
+  console.error("openai", path, r.status, code, e.type);
+  if (/spend_limit/.test(code)) throw new Fail("limit", 503);
+  if (code === "credit_balance_exhausted" || code === "insufficient_quota" || e.type === "insufficient_quota" || code === "billing_hard_limit_reached") {
+    await db("ai_empty"); throw new Fail("credit", 503);
+  }
+  if (r.status === 401) throw new Fail("key", 503);
+  if (/verif/i.test(msg) && r.status >= 400 && r.status < 500) throw new Fail("verify", 503);
+  if (r.status === 403) throw new Fail("scope", 503);
+  if (r.status === 429) throw new Fail("busy", 429);
+  if (/moderation|content_policy/.test(code)) throw new Fail("blocked", 422);
+  throw new Fail("retry");
+}
 
 const Draft = z.object({
   readable: z.boolean().describe("false only if neither the flyer nor the notes describe a travel deal"),
@@ -82,20 +103,15 @@ image_prompt
 - Two to three sentences, subject only. No text, logos, brands, hotel names or recognizable people.`;
 
 const SCENE = " Premium travel magazine photograph, vertical 4:5, shot on a full-frame camera, natural believable light, rich but realistic color, fine detail. The upper 40 percent is calm open sky with nothing in it. The main subject sits in the middle of the frame. The lowest quarter is simple and uncluttered. No text, no letters, no logos, no watermark, no borders, no people in the foreground.";
-const IMAGE_MODEL = "fal-ai/bytedance/seedream/v4.5/text-to-image", IMAGE_COST = 0.04;
 
 async function picture(key: string, prompt: string) {
-  const r = await fetch("https://fal.run/" + IMAGE_MODEL, {
-    method: "POST", signal: AbortSignal.timeout(100_000), headers: { authorization: "Key " + key, "content-type": "application/json" },
-    body: JSON.stringify({ prompt: prompt + SCENE, image_size: { width: 1920, height: 2400 }, num_images: 1 }),
-  });
-  const o = await r.json().catch(() => null), url = o?.images?.[0]?.url;
-  if (!r.ok || typeof url !== "string" || !/^https:\/\/([a-z0-9-]+\.)*fal\.media\//.test(url)) {
-    console.error("image", r.status, JSON.stringify(o?.detail ?? "").slice(0, 200));
-    return { error: /balance|locked/i.test(JSON.stringify(o ?? "")) ? "imgcredit" : r.status === 401 || r.status === 403 ? "imgkey" : "retry" };
-  }
-  await db("ai_record", { p_model: IMAGE_MODEL, p_in: 0, p_out: 0, p_cost: IMAGE_COST });
-  return { url };
+  // 4:5 ובגובה מלא של סטורי. בערך 7 סנט לתמונה
+  const o = await openai(key, "/images/generations", { model: IMAGE_MODEL, prompt: prompt + SCENE, size: "1536x1920", quality: "high", output_format: "jpeg", output_compression: 90, n: 1 }, 125_000);
+  const u = o.usage ?? {}, i = u.input_tokens ?? 300, img = u.input_tokens_details?.image_tokens ?? 0, out = u.output_tokens ?? 2300;
+  await db("ai_record", { p_model: IMAGE_MODEL, p_in: i, p_out: out, p_cost: ((i - img) * 5 + img * 8 + out * 30) / 1e6 });
+  const image = o.data?.[0]?.b64_json;
+  if (typeof image !== "string" || !image) throw new Fail("retry");
+  return { image };
 }
 
 function design(f: Flyer) {
@@ -173,23 +189,18 @@ Deno.serve(async (req) => {
     if (!(await isAdmin(req))) return send({ error: "auth" }, 401);
     const body = await req.json().catch(() => null);
     const ai = await db("ai_begin");
-    if (body?.test === "image") {
-      const t = await fetch("https://api.fal.ai/v1/models/pricing?endpoint_id=" + IMAGE_MODEL, { headers: { authorization: "Key " + (ai?.img ?? "") }, signal: AbortSignal.timeout(15_000) });
-      return t.ok ? send({ ok: true }) : send({ error: t.status === 401 || t.status === 403 ? "imgkey" : "retry" }, 502);
+    if (!ai?.key) return send({ error: "setup" }, 503);
+    if (body?.test === true) { // בדיקת מפתח, בלי עלות
+      await Promise.all([MODEL, IMAGE_MODEL].map((m) => openai(ai.key, "/models/" + m)));
+      return send({ ok: true });
     }
+    if (Number(ai.spent) >= Number(ai.budget)) return send({ error: "budget" }, 402);
     if (body?.mode === "image") {
-      if (!ai?.img) return send({ error: "imgsetup" }, 503);
-      if (Number(ai.spent) >= Number(ai.budget)) return send({ error: "budget" }, 402);
       const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
       if (prompt.length < 5 || prompt.length > 1600) return send({ error: "input" }, 400);
-      const p = await picture(ai.img, prompt);
-      return send(p, p.error ? 502 : 200);
+      return send(await picture(ai.key, prompt));
     }
-    if (!ai?.key) return send({ error: "setup" }, 503);
-    const flyer = body?.mode === "flyer";
-    const client = new Anthropic({ apiKey: ai.key, timeout: 60_000, maxRetries: 1 });
-    if (body?.test === true) { await client.models.retrieve(MODEL); return send({ ok: true }); } // בדיקת מפתח, בלי עלות
-    if (Number(ai.spent) >= Number(ai.budget)) return send({ error: "budget" }, 402);
+    const flyer = body?.mode === "flyer", shape = flyer ? Flyer : Draft;
 
     const notes = typeof body?.notes === "string" ? body.notes.trim() : "";
     const image = body?.image, draft = body?.draft && typeof body.draft === "object" ? JSON.stringify(body.draft) : "";
@@ -197,28 +208,28 @@ Deno.serve(async (req) => {
     if ((image && !okImage) || (!image && !notes) || notes.length > MAX_NOTES || draft.length > 12000) return send({ error: "input" }, 400);
 
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
-    const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-    if (image) content.push({ type: "image", source: { type: "base64", media_type: image.type, data: image.data } });
-    content.push({ type: "text", text: `Today is ${today}.` + (draft ? `\n\n<current_draft>\n${draft}\n</current_draft>` : "") + `\n\n<notes_from_meital>\n${notes || "(none)"}\n</notes_from_meital>` });
+    const content: Json[] = [];
+    if (image) content.push({ type: "input_image", image_url: `data:${image.type};base64,${image.data}`, detail: "high" });
+    content.push({ type: "input_text", text: `Today is ${today}.` + (draft ? `\n\n<current_draft>\n${draft}\n</current_draft>` : "") + `\n\n<notes_from_meital>\n${notes || "(none)"}\n</notes_from_meital>` });
 
-    const r = await client.beta.messages.create({
-      model: MODEL, max_tokens: 16000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-      system: flyer ? SYSTEM + "\n\n" + FLYER : SYSTEM, messages: [{ role: "user", content }],
-      output_config: { effort: "medium", format: betaZodOutputFormat(flyer ? Flyer : Draft) },
-    });
-    // רושמים את העלות לפני הכול, גם אם התשובה לא שמישה
-    const u = r.usage, tin = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
-    await db("ai_record", { p_model: r.model, p_in: tin, p_out: u.output_tokens, p_cost: cost(r.model, tin, u.output_tokens) });
-    if (r.stop_reason !== "end_turn") { console.error("stop", r.stop_reason); return send({ error: "retry" }, 502); }
-    const out = (flyer ? Flyer : Draft).safeParse(JSON.parse(r.content.map((b) => b.type === "text" ? b.text : "").join("")));
+    const { $schema: _, ...schema } = z.toJSONSchema(shape) as Json;
+    const r = await openai(ai.key, "/responses", {
+      model: MODEL, store: false, max_output_tokens: 16000, reasoning: { effort: "medium" },
+      instructions: flyer ? SYSTEM + "\n\n" + FLYER : SYSTEM, input: [{ role: "user", content }],
+      text: { format: { type: "json_schema", name: flyer ? "flyer" : "deal", strict: true, schema } },
+    }, 120_000);
+    // רושמים את העלות לפני הכול, גם אם התשובה לא שמישה. דולר למיליון: 2 קלט, 0.1 מהמטמון, 2.5 כתיבה למטמון, 10 פלט
+    const u = r.usage ?? {}, tin = u.input_tokens ?? 0, hit = u.input_tokens_details?.cached_tokens ?? 0, put = u.input_tokens_details?.cache_write_tokens ?? 0, tout = u.output_tokens ?? 0;
+    await db("ai_record", { p_model: MODEL, p_in: tin, p_out: tout, p_cost: (Math.max(0, tin - hit - put) * 2 + hit * 0.1 + put * 2.5 + tout * 10) / 1e6 });
+    const parts = (r.output ?? []).filter((o: Json) => o.type === "message").flatMap((o: Json) => o.content ?? []);
+    if (r.status !== "completed" || parts.some((c: Json) => c.type === "refusal")) { console.error("stop", r.status, r.incomplete_details?.reason); return send({ error: "retry" }, 502); }
+    const out = shape.safeParse(JSON.parse(parts.map((c: Json) => c.type === "output_text" ? c.text : "").join("")));
     if (!out.success) { console.error("schema"); return send({ error: "retry" }, 502); }
     if (!out.data.readable || Array.from(out.data.title.trim()).length < 2) return send({ error: "unreadable" }, 422);
     return send({ ...tidy(out.data, today), ...(flyer ? { flyer: design(out.data as Flyer) } : {}) });
   } catch (e) {
+    if (e instanceof Fail) return send({ error: e.code }, e.status);
     console.error(e instanceof Error ? e.name + ": " + e.message : e);
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return send({ error: "key" }, 503);
-    if (e instanceof Anthropic.RateLimitError) return send({ error: "busy" }, 429);
-    if (e instanceof Anthropic.BadRequestError && /credit|billing/i.test(e.message)) return send({ error: "credit" }, 503);
     return send({ error: "retry" }, 502);
   }
 });

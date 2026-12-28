@@ -175,11 +175,13 @@
 
   /* ---- דיל חכם: פלייר והערות נכנסים, דיל מוכן יוצא ---- */
   var smart = $('#smart'), sf = $('#smart-form'), sm = {}, SAY = {
-    auth: 'פג תוקף הכניסה. צאי והיכנסי שוב.', setup: 'המילוי החכם עדיין לא מחובר. צריך להוסיף מפתח API בהגדרות ותקציב, ובינתיים אפשר למלא ידנית.', credit: 'נגמר הקרדיט בחשבון Claude. צריך לטעון אותו, ובינתיים אפשר למלא ידנית.',
+    auth: 'פג תוקף הכניסה. צאי והיכנסי שוב.', setup: 'המילוי החכם עדיין לא מחובר. צריך להוסיף מפתח API בהגדרות ותקציב, ובינתיים אפשר למלא ידנית.', credit: 'נגמר הכסף בחשבון OpenAI. אפשר לטעון אותו עכשיו, או למלא ידנית.', limit: 'חשבון OpenAI הגיע למגבלת ההוצאה שהוגדרה בו. אפשר לשנות אותה בהגדרות החשבון שם.',
+    scope: 'למפתח חסרות הרשאות. ב־OpenAI יוצרים מפתח חדש עם הרשאת All.', verify: 'OpenAI מבקשים לאמת את החשבון לפני שיוצרים תמונות. באתר שלהם: Settings, ואז Organization, ואז Verify.', blocked: 'OpenAI סירבו ליצור את התמונה הזאת. אפשר לנסות שוב או לבחור "תמונה שלי".',
     budget: 'הגעת לתקציב החודשי. אפשר להגדיל אותו בהגדרות, או למלא ידנית.', key: 'מפתח ה־API לא תקין. אפשר להחליף אותו בהגדרות ותקציב.',
     busy: 'יש עומס כרגע. נסי שוב בעוד דקה.', input: 'התמונה או ההערות גדולות מדי.', unreadable: 'לא מצאתי פרטים של דיל. נסי תמונה ברורה יותר או כתבי את הפרטים בהערות.'
   };
-  function smErr(t) { $('.quiz__err', smart).textContent = t || ''; }
+  function errIn(box, t) { $('.quiz__err', box).textContent = t || ''; $('.err-fund', box).hidden = !t || (t !== SAY.credit && t !== SAY.budget); }
+  function smErr(t) { errIn(smart, t); }
   function smShow() {
     var u = sm.blob ? sm.url : '', d = sm.deal;
     $('#sm-pic').hidden = !u; if (u) $('#sm-pic').src = u; $('#sm-pick').textContent = u ? 'החלפת התמונה' : 'בחירת תמונה של הפלייר';
@@ -227,10 +229,9 @@
   };
   $('#sm-manual').onclick = function () { var d = sm.deal, b = sm.blob; smEnd(); edit(null, d, b); };
 
-  /* ---- פליירים: הטקסט מ-Claude, התמונה מ-fal, והעיצוב מצויר ב-flyer.js ---- */
+  /* ---- פליירים: הטקסט והתמונה מ-OpenAI, והעיצוב מצויר ב-flyer.js ---- */
   var fd = $('#flyer'), ff = $('#fl-form'), fe = $('#fl-edit'), fl = {}, PHONE = '052-2606418';
-  Object.assign(SAY, { imgsetup: 'כדי ליצור תמונה צריך להוסיף מפתח fal.ai בהגדרות ותקציב. אפשר גם לבחור "תמונה שלי".', imgkey: 'מפתח התמונות לא תקין. אפשר להחליף אותו בהגדרות ותקציב, או לבחור "תמונה שלי".', imgcredit: 'נגמר הקרדיט בחשבון fal.ai. אפשר לטעון אותו, או לבחור "תמונה שלי".' });
-  function flErr(t) { $('.quiz__err', fd).textContent = t || ''; }
+  function flErr(t) { errIn(fd, t); }
   function flBusy(t) { fl.busy = !!t; $('#fl-wait').textContent = t || ''; fd.classList.toggle('is-busy', !!t); fd.querySelectorAll('button:not(#fl-no),input,textarea,select').forEach(function (e) { e.disabled = !!t; }); }
   function blank() { var c = document.createElement('canvas'), x, g; c.width = 1080; c.height = 1350; x = c.getContext('2d'); g = x.createLinearGradient(0, 0, 0, 1350); g.addColorStop(0, '#e9a6b8'); g.addColorStop(.6, '#f3c9b5'); g.addColorStop(1, '#a33f62'); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350); return c; }
   function flRead() {
@@ -263,14 +264,14 @@
   function flEnd() { if (fl.stop) fl.stop.abort(); flBusy(''); fl = {}; fd.close(); }
   async function flAsk(body) {
     var me = fl, stop = me.stop = new AbortController(), late = setTimeout(function () { stop.abort(); }, 140000);
-    try { var r = await aiCall(body, stop.signal), o = await r.json().catch(function () { return {}; }); if (!r.ok) throw { say: o.error === 'setup' || r.status === 404 ? 'כדי ליצור פלייר צריך להוסיף מפתח Claude בהגדרות ותקציב.' : SAY[o.error] || 'משהו לא הצליח. נסי שוב.' }; return o; }
+    try { var r = await aiCall(body, stop.signal), o = await r.json().catch(function () { return {}; }); if (!r.ok) throw { say: o.error === 'setup' || r.status === 404 ? 'כדי ליצור פלייר צריך להוסיף מפתח OpenAI בהגדרות ותקציב.' : SAY[o.error] || 'משהו לא הצליח. נסי שוב.' }; return o; }
     catch (e) { throw e.say ? e : { say: e.name === 'AbortError' ? 'זה לקח יותר מדי זמן. נסי שוב.' : why(e) }; }
     finally { clearTimeout(late); aiLoad(); }
   }
-  function flLoad(u) { return new Promise(function (ok, no) { var i = new Image(); i.crossOrigin = 'anonymous'; i.onload = function () { ok(i); }; i.onerror = function () { no({ say: 'התמונה לא נטענה. נסי "תמונה אחרת".' }); }; i.src = u; }); }
+  function flLoad(u) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { no({ say: 'התמונה לא נטענה. נסי "תמונה אחרת".' }); }; i.src = u; }); }
   async function flPhoto() {
-    var me = fl; flErr(); flBusy('יוצרים תמונה ליעד. בערך חצי דקה…');
-    try { var o = await flAsk({ mode: 'image', prompt: me.f.prompt }), i = await flLoad(o.url); if (me !== fl) return; me.img = i; me.mine = false; await flDraw(); }
+    var me = fl; flErr(); flBusy('יוצרים תמונה ליעד. זה יכול לקחת עד שתי דקות…');
+    try { var o = await flAsk({ mode: 'image', prompt: me.f.prompt }), i = await flLoad('data:image/jpeg;base64,' + o.image); if (me !== fl) return; me.img = i; me.mine = false; await flDraw(); }
     catch (e) { if (me === fl) flErr(e.say || why(e)); } finally { if (me === fl) flBusy(''); }
   }
   async function flMake() {
@@ -299,7 +300,7 @@
   };
 
   /* ---- מפתחות, תקציב ושימוש ---- */
-  var ai = null, af = $('#ai-form'), ad = $('#ai-dlg');
+  var LOW = 2, ai = null, af = $('#ai-form'), ad = $('#ai-dlg');
   async function aiCall(body, signal) {
     var s = await sb.auth.getSession();
     return fetch(MT.url + '/functions/v1/smart-deal', { method: 'POST', signal: signal, headers: { 'content-type': 'application/json', apikey: window.MT_CONFIG.supabaseKey, authorization: 'Bearer ' + window.MT_CONFIG.supabaseKey, 'x-user-token': s.data.session ? s.data.session.access_token : '' }, body: JSON.stringify(body) });
@@ -312,40 +313,59 @@
     $('#ai').hidden = false; bar.setAttribute('aria-valuenow', Math.round(pc)); bar.setAttribute('aria-valuetext', '$' + s.toFixed(2) + ' מתוך $' + b.toFixed(2));
     bar.className = 'ai__bar' + (full ? ' is-full' : pc >= 80 ? ' is-near' : ''); $('i', bar).style.width = pc + '%';
     $('#ai-p').innerHTML = !ai.has_key ? 'עדיין לא מחובר. מוסיפים מפתח API בהגדרות.' : usd(s) + ' מתוך ' + usd(b) + (full ? '. הגעת לתקציב, והבינה המלאכותית נעצרה.' : pc >= 80 ? '. התקציב כמעט נגמר.' : '');
+    var l = ai.left == null ? null : Number(ai.left); $('.ai__fund').hidden = !ai.has_key; $('.ai__fund').classList.toggle('is-low', l !== null && l < LOW);
+    $('#ai-left').innerHTML = l === null ? 'רוצה אזהרה לפני שנגמר הכסף? כתבי את היתרה ב"הוספת כסף".' : l <= 0 ? 'נגמר הכסף ב־OpenAI.' : 'נשארו ב־OpenAI בערך ' + usd(l) + (l < LOW ? '. כדאי לטעון.' : '');
   }
   function aiLive() { if (!document.hidden && !$('#panel').hidden) aiLoad(); }
   setInterval(aiLive, 20000); document.addEventListener('visibilitychange', aiLive);
   $('#ai-set').onclick = function () {
     af.reset(); $('.quiz__err', af).textContent = ''; af.budget.value = Number(ai.budget);
-    $('#ai-k').textContent = ai.has_key ? 'שמור מפתח שמסתיים ב־' + ai.hint + '. משאירים ריק כדי לא לשנות.' : 'יוצרים מפתח ב־platform.claude.com ומדביקים כאן.';
-    $('#ai-ik').textContent = ai.has_img ? 'שמור מפתח שמסתיים ב־' + ai.img_hint + '. משאירים ריק כדי לא לשנות.' : 'יוצרים מפתח ב־fal.ai/dashboard/keys ומדביקים כאן. כל תמונה עולה בערך 4 סנט.';
-    $('#ai-rm').hidden = !ai.has_key; $('#ai-irm').hidden = !ai.has_img; ad.showModal();
+    $('#ai-k').textContent = ai.has_key ? 'שמור מפתח שמסתיים ב־' + ai.hint + '. משאירים ריק כדי לא לשנות.' : 'יוצרים מפתח ב־platform.openai.com/api-keys ומדביקים כאן. מנוי ChatGPT לא מספיק, צריך לטעון שם כסף ל־API.';
+    $('#ai-rm').hidden = !ai.has_key; ad.showModal();
   };
   $('#ai-no').onclick = function () { ad.close(); };
   ad.addEventListener('close', function () { af.reset(); });
-  function aiRemove(kind, say) {
-    return async function () {
-      this.disabled = true;
-      try { must(await sb.rpc('ai_set_key', { secret: '', kind: kind })); ad.close(); toast(say); await aiLoad(); } catch (x) { $('.quiz__err', af).textContent = why(x); }
-      this.disabled = false;
-    };
-  }
-  $('#ai-rm').onclick = aiRemove('claude', 'המפתח הוסר. המילוי החכם כבוי.'); $('#ai-irm').onclick = aiRemove('image', 'מפתח התמונות הוסר.');
+  $('#ai-rm').onclick = async function () {
+    this.disabled = true;
+    try { must(await sb.rpc('ai_set_key', { secret: '' })); ad.close(); toast('המפתח הוסר. המילוי החכם והפליירים כבויים.'); await aiLoad(); } catch (x) { $('.quiz__err', af).textContent = why(x); }
+    this.disabled = false;
+  };
   af.onsubmit = async function (e) {
-    e.preventDefault(); var err = $('.quiz__err', af), k = af.key.value.trim(), g = af.img.value.trim(), t = af.budget.value, n = Number(t), b = $('#ai-save');
-    err.textContent = t === '' || !(n >= 0 && n <= 1000) ? 'התקציב צריך להיות בין 0 ל־1000 דולר.' : k && !/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k) ? 'זה לא נראה כמו מפתח של Claude. הוא מתחיל ב־sk-ant-' : g && !/^[A-Za-z0-9-]+:[A-Za-z0-9]+$/.test(g) ? 'זה לא נראה כמו מפתח של fal.ai. יש בו נקודתיים באמצע.' : '';
+    e.preventDefault(); var err = $('.quiz__err', af), k = af.key.value.trim(), t = af.budget.value, n = Number(t), b = $('#ai-save');
+    err.textContent = t === '' || !(n >= 0 && n <= 1000) ? 'התקציב צריך להיות בין 0 ל־1000 דולר.' : k && (/^sk-ant-/.test(k) || !/^sk-[A-Za-z0-9_-]{24,297}$/.test(k)) ? 'זה לא נראה כמו מפתח של OpenAI. הוא מתחיל ב־sk-' : '';
     if (err.textContent) return;
     b.disabled = true; b.textContent = 'שומרים…';
     try {
       must(await sb.rpc('ai_set_budget', { amount: n }));
-      var L = [[k, 'claude', af.key, true, 'Claude'], [g, 'image', af.img, 'image', 'fal.ai']];
-      for (var i = 0; i < 2; i++) if (L[i][0]) {
-        must(await sb.rpc('ai_set_key', { secret: L[i][0], kind: L[i][1] })); L[i][2].value = ''; await aiLoad();
-        var r = await aiCall({ test: L[i][3] }), o = await r.json().catch(function () { return {}; });
-        if (!r.ok) { err.textContent = /key/.test(o.error) ? 'המפתח נשמר, אבל ' + L[i][4] + ' לא מקבל אותו. בדקי שהעתקת את כולו.' : 'המפתח של ' + L[i][4] + ' נשמר, אבל לא הצלחתי לבדוק אותו כרגע.'; return; }
+      if (k) {
+        must(await sb.rpc('ai_set_key', { secret: k })); af.key.value = ''; await aiLoad();
+        var r = await aiCall({ test: true }), o = await r.json().catch(function () { return {}; });
+        if (!r.ok) { err.textContent = o.error === 'key' ? 'המפתח נשמר, אבל OpenAI לא מקבל אותו. בדקי שהעתקת את כולו.' : o.error === 'scope' || o.error === 'verify' ? 'המפתח נשמר. ' + SAY[o.error] : 'המפתח נשמר, אבל לא הצלחתי לבדוק אותו כרגע.'; return; }
       }
-      ad.close(); toast(k || g ? 'המפתח נבדק ועובד. התקציב נשמר.' : 'התקציב נשמר'); await aiLoad();
+      ad.close(); toast(k ? 'המפתח נבדק ועובד. התקציב נשמר.' : 'התקציב נשמר'); await aiLoad();
     } catch (x) { err.textContent = why(x); } finally { b.disabled = false; b.textContent = 'שמירה'; }
+  };
+
+  /* ---- הוספת כסף: היתרה ב-OpenAI והתקציב באתר ---- */
+  var fu = $('#fund'), uf = $('#fund-form'), up5 = 0;
+  function fundPick(v) { up5 = v; $('#fund-up').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', Number(b.dataset.v) === v); }); }
+  function fundOpen() {
+    if (!ai) return; uf.reset(); $('.quiz__err', uf).textContent = ''; fundPick(0);
+    $('#fund-b').innerHTML = 'נוצלו ' + usd(ai.spent) + ' מתוך ' + usd(ai.budget) + ' החודש. כשמגיעים לתקציב האתר עוצר, גם אם יש כסף ב־OpenAI.'; fu.showModal(); fu.scrollTop = 0;
+  }
+  $('#ai-add').onclick = fundOpen; document.querySelectorAll('.err-fund').forEach(function (b) { b.onclick = fundOpen; });
+  $('#fund-up').onclick = function (e) { var b = e.target.closest('button'); if (b) fundPick(Number(b.dataset.v)); };
+  $('#fund-no').onclick = function () { fu.close(); };
+  uf.onsubmit = async function (e) {
+    e.preventDefault(); var err = $('.quiz__err', uf), c = uf.credit.value, n = Number(c), t = Math.min(1000, Number(ai.budget) + up5), b = $('#fund-save');
+    err.textContent = uf.credit.validity.badInput || !(n >= 0 && n <= 10000) ? 'היתרה צריכה להיות מספר בין 0 ל־10,000.' : c === '' && !up5 ? 'כתבי את היתרה או בחרי תוספת לתקציב.' : '';
+    if (err.textContent) return;
+    b.disabled = true;
+    try {
+      if (c !== '') must(await sb.rpc('ai_set_credit', { amount: n }));
+      if (up5) { must(await sb.rpc('ai_set_budget', { amount: t })); fundPick(0); }
+      fu.close(); smErr(); flErr(); toast('נשמר'); await aiLoad();
+    } catch (x) { err.textContent = why(x); } b.disabled = false;
   };
 
   /* ---- התחלה ---- */

@@ -43,6 +43,7 @@
       <div class="ai__top"><b id="ai-t">בינה מלאכותית: שימוש החודש</b><button class="link" id="ai-set" type="button">הגדרות ותקציב</button></div>
       <div class="ai__bar" id="ai-bar" role="progressbar" aria-labelledby="ai-t" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <p id="ai-p"></p>
+      <div class="ai__fund"><p id="ai-left"></p><button class="btn btn--ghost" id="ai-add" type="button">הוספת כסף</button></div>
     </div>
     <ul id="rows" class="rows"></ul>
   </section>
@@ -64,6 +65,7 @@
     </div>
     <p class="sm-wait" id="sm-wait" role="status"></p>
     <p class="quiz__err" role="alert"></p>
+    <button type="button" class="btn btn--ghost err-fund" hidden>הוספת כסף</button>
     <div class="quiz__nav ed__nav"><button type="button" class="btn" id="sm-go">הכנת הדיל</button><button type="button" class="btn btn--ghost" id="sm-no">ביטול</button></div>
     <button type="button" class="link" id="sm-manual">מילוי ידני</button>
   </div>
@@ -95,6 +97,7 @@
     </div>
     <p class="sm-wait" id="fl-wait" role="status"></p>
     <p class="quiz__err" role="alert"></p>
+    <button type="button" class="btn btn--ghost err-fund" hidden>הוספת כסף</button>
     <div class="quiz__nav ed__nav"><button type="button" class="btn" id="fl-go">יצירת הפלייר</button><button type="button" class="btn btn--ghost" id="fl-no">סגירה</button></div>
   </div>
 </dialog>
@@ -119,14 +122,26 @@
     <h2 id="ai-h">הגדרות הבינה המלאכותית</h2>
     <label class="f"><span>תקציב לחודש, בדולרים</span><input name="budget" type="number" inputmode="decimal" min="0" max="1000" step="0.5" dir="ltr"></label>
     <p class="check__note">כשמגיעים לתקציב, המילוי החכם והפליירים נעצרים עד תחילת החודש הבא או עד שמגדילים אותו. מילוי ידני ממשיך לעבוד.</p>
-    <label class="f"><span>מפתח Claude (כתיבה וקריאת פליירים)</span><input name="key" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="sk-ant-..."></label>
+    <label class="f"><span>מפתח OpenAI (ChatGPT), לכתיבה ולתמונות</span><input name="key" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="sk-..."></label>
     <p class="check__note" id="ai-k"></p>
     <button type="button" class="link" id="ai-rm">הסרת המפתח</button>
-    <label class="f"><span>מפתח fal.ai (תמונות לפליירים)</span><input name="img" type="password" autocomplete="off" spellcheck="false" dir="ltr"></label>
-    <p class="check__note" id="ai-ik"></p>
-    <button type="button" class="link" id="ai-irm">הסרת המפתח</button>
     <p class="quiz__err" role="alert"></p>
     <div class="quiz__nav"><button class="btn" id="ai-save">שמירה</button><button type="button" class="btn btn--ghost" id="ai-no">ביטול</button></div>
+  </form>
+</dialog>
+<dialog class="modal ask" id="fund" aria-labelledby="fund-h">
+  <form id="fund-form" class="quiz ed" novalidate autocomplete="off">
+    <h2 id="fund-h">הוספת כסף</h2>
+    <h3>1. טעינה ב־OpenAI</h3>
+    <p class="check__note">בדף שנפתח לוחצים על Add to credit balance. אפשר להפעיל שם גם Auto recharge, ואז הטעינה נעשית לבד כשהכסף עומד להיגמר.</p>
+    <a class="btn" id="fund-go" href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer">לדף התשלום של OpenAI</a>
+    <label class="f"><span>היתרה שמופיעה שם עכשיו, בדולרים</span><input name="credit" type="number" inputmode="decimal" min="0" max="10000" step="0.01" dir="ltr"></label>
+    <p class="check__note">האתר לא יכול לראות את היתרה לבד. כותבים אותה כאן פעם אחת אחרי כל טעינה, והוא יספור משם ויזהיר כשנשאר מעט.</p>
+    <h3>2. התקציב החודשי באתר</h3>
+    <p class="check__note" id="fund-b"></p>
+    <div class="fl-tabs"><div role="group" aria-label="הגדלת התקציב החודשי" id="fund-up"><button type="button" data-v="0" aria-pressed="true">בלי שינוי</button><button type="button" data-v="5" aria-pressed="false">עוד <bdi>$5</bdi></button><button type="button" data-v="10" aria-pressed="false">עוד <bdi>$10</bdi></button></div></div>
+    <p class="quiz__err" role="alert"></p>
+    <div class="quiz__nav"><button class="btn" id="fund-save">שמירה</button><button type="button" class="btn btn--ghost" id="fund-no">סגירה</button></div>
   </form>
 </dialog>
 <dialog class="modal ask" id="pass" aria-labelledby="pass-t">
