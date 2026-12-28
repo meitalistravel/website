@@ -38,9 +38,9 @@
   <section id="panel" hidden>
     <header class="bar"><h1>הדילים שלי</h1><div><a class="link" href="../" target="_blank">צפייה באתר</a><button class="link" id="chpass" type="button">שינוי סיסמה</button><button class="link" id="logout" type="button">יציאה</button></div></header>
     <p id="toast" class="toast" role="status"></p>
-    <button class="btn add" id="add" type="button">+ דיל חדש</button>
+    <div class="adds"><button class="btn" id="add" type="button">+ דיל חדש</button><button class="btn btn--ghost" id="fly" type="button">יצירת פלייר</button></div>
     <div class="ai" id="ai" hidden>
-      <div class="ai__top"><b id="ai-t">מילוי חכם: שימוש החודש</b><button class="link" id="ai-set" type="button">הגדרות ותקציב</button></div>
+      <div class="ai__top"><b id="ai-t">בינה מלאכותית: שימוש החודש</b><button class="link" id="ai-set" type="button">הגדרות ותקציב</button></div>
       <div class="ai__bar" id="ai-bar" role="progressbar" aria-labelledby="ai-t" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <p id="ai-p"></p>
     </div>
@@ -68,6 +68,36 @@
     <button type="button" class="link" id="sm-manual">מילוי ידני</button>
   </div>
 </dialog>
+<dialog class="modal" id="flyer" aria-labelledby="fl-title">
+  <div class="quiz ed">
+    <h2 id="fl-title" tabindex="-1">פלייר חדש</h2>
+    <form id="fl-form" novalidate>
+      <label class="f"><span>ספרי על הדיל בכמה מילים</span><textarea name="notes" rows="5" maxlength="3000" placeholder="למשל: אתונה 12 עד 16 באפריל 2027, טיסה ישירה, מלון 4 כוכבים במרכז עם ארוחת בוקר, 599 יורו לאדם"></textarea></label>
+      <p class="check__note">כדאי לכתוב תאריכים, מחיר ומה כלול. אפשר גם לתאר איזו תמונה בא לך ברקע.</p>
+    </form>
+    <div id="fl-out" hidden>
+      <div class="sm-check" id="fl-check" hidden><h3>כדאי לבדוק</h3><ul></ul></div>
+      <div class="fl-tabs"><div role="group" aria-label="סגנון" id="fl-tpl"><button type="button" data-v="bold">בולט</button><button type="button" data-v="lux">יוקרתי</button><button type="button" data-v="cream">קרם</button></div><div role="group" aria-label="גודל" id="fl-size"><button type="button" data-v="post">פוסט</button><button type="button" data-v="story">סטורי</button></div></div>
+      <div class="fl-view"><canvas id="fl-cv" role="img"></canvas></div>
+      <div class="fl-acts"><button type="button" class="btn btn--ghost" id="fl-again">תמונה אחרת</button><label class="btn btn--ghost up__btn">תמונה שלי<input type="file" id="fl-file" accept="image/*"></label></div>
+      <details class="faq"><summary>עריכת הטקסט בפלייר</summary><form id="fl-edit" novalidate>
+        <label class="f"><span>כותרת</span><input name="hook" maxlength="60"></label>
+        <label class="f"><span>יעדים</span><input name="places" maxlength="44"></label>
+        <div class="two"><label class="f"><span>תאריך יציאה</span><input name="start_date" type="date"></label><label class="f"><span>תאריך חזרה</span><input name="end_date" type="date"></label></div>
+        <label class="f"><span>שורה קטנה</span><input name="sub" maxlength="40"></label>
+        <label class="f"><span>מה כלול (כל פריט בשורה, עד 5)</span><textarea name="items" rows="5"></textarea></label>
+        <div class="two"><label class="f"><span>מחיר</span><input name="price" type="number" inputmode="decimal" min="0" step="any" dir="ltr"></label><label class="f"><span>מטבע</span><select name="currency"><option value="ILS">₪ שקל</option><option value="USD">$ דולר</option><option value="EUR">€ אירו</option></select></label></div>
+        <label class="f"><span>הערה למחיר</span><input name="price_note" maxlength="60"></label>
+        <label class="f"><span>מילת הקוד לוואטסאפ</span><input name="word" maxlength="20"></label>
+      </form></details>
+      <label class="f fl-cap"><span>טקסט לאינסטגרם</span><textarea id="fl-caption" rows="8" maxlength="2200"></textarea></label>
+      <div class="fl-acts"><button type="button" class="btn btn--ghost" id="fl-copy">העתקת הטקסט</button><button type="button" class="btn btn--ghost" id="fl-site">הוספה לאתר</button></div>
+    </div>
+    <p class="sm-wait" id="fl-wait" role="status"></p>
+    <p class="quiz__err" role="alert"></p>
+    <div class="quiz__nav ed__nav"><button type="button" class="btn" id="fl-go">יצירת הפלייר</button><button type="button" class="btn btn--ghost" id="fl-no">סגירה</button></div>
+  </div>
+</dialog>
 <dialog class="modal" id="editor" aria-labelledby="ed-title">
   <form id="deal-form" class="quiz ed" novalidate>
     <h2 id="ed-title"></h2>
@@ -86,12 +116,15 @@
 </dialog>
 <dialog class="modal ask" id="ai-dlg" aria-labelledby="ai-h">
   <form id="ai-form" class="quiz ed" novalidate autocomplete="off">
-    <h2 id="ai-h">הגדרות המילוי החכם</h2>
+    <h2 id="ai-h">הגדרות הבינה המלאכותית</h2>
     <label class="f"><span>תקציב לחודש, בדולרים</span><input name="budget" type="number" inputmode="decimal" min="0" max="1000" step="0.5" dir="ltr"></label>
-    <p class="check__note">כשמגיעים לתקציב, המילוי החכם נעצר עד תחילת החודש הבא או עד שמגדילים אותו. מילוי ידני ממשיך לעבוד.</p>
-    <label class="f"><span>מפתח API של Claude</span><input name="key" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="sk-ant-..."></label>
+    <p class="check__note">כשמגיעים לתקציב, המילוי החכם והפליירים נעצרים עד תחילת החודש הבא או עד שמגדילים אותו. מילוי ידני ממשיך לעבוד.</p>
+    <label class="f"><span>מפתח Claude (כתיבה וקריאת פליירים)</span><input name="key" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="sk-ant-..."></label>
     <p class="check__note" id="ai-k"></p>
     <button type="button" class="link" id="ai-rm">הסרת המפתח</button>
+    <label class="f"><span>מפתח fal.ai (תמונות לפליירים)</span><input name="img" type="password" autocomplete="off" spellcheck="false" dir="ltr"></label>
+    <p class="check__note" id="ai-ik"></p>
+    <button type="button" class="link" id="ai-irm">הסרת המפתח</button>
     <p class="quiz__err" role="alert"></p>
     <div class="quiz__nav"><button class="btn" id="ai-save">שמירה</button><button type="button" class="btn btn--ghost" id="ai-no">ביטול</button></div>
   </form>
@@ -110,6 +143,6 @@
 </dialog>
 <dialog class="modal ask" id="ask" aria-labelledby="ask-t"><div class="ed"><h2 id="ask-t">למחוק את הדיל?</h2><p id="ask-p"></p><div class="quiz__nav"><button class="btn danger" id="ask-yes" type="button">מחיקה</button><button class="btn btn--ghost" id="ask-no" type="button">ביטול</button></div></div></dialog>
 
-<script src="../js/config.js"></script><script src="../js/vendor/supabase.js"></script><script src="../js/api.js"></script><script src="../js/admin.js"></script>
+<script src="../js/config.js"></script><script src="../js/vendor/supabase.js"></script><script src="../js/api.js"></script><script src="../js/flyer.js"></script><script src="../js/admin.js"></script>
 </body>
 </html>

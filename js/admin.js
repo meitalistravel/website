@@ -143,8 +143,8 @@
   }
   $('#cancel').onclick = function () { editor.close(); };
   $('#noimg').onclick = function () { pic = { url: '', blob: null }; $('#file').value = ''; preview(); };
-  async function shrink(f) {
-    var b = await createImageBitmap(f), s = Math.min(1, 1400 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  async function shrink(f, max) {
+    var b = await createImageBitmap(f), s = Math.min(1, (max || 1400) / Math.max(b.width, b.height)), c = document.createElement('canvas');
     c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
     var mk = function (t) { return new Promise(function (ok) { c.toBlob(ok, t, .86); }); }, out = await mk('image/webp'); if (!out || out.type !== 'image/webp') out = await mk('image/jpeg');
     return out;
@@ -176,7 +176,7 @@
   /* ---- דיל חכם: פלייר והערות נכנסים, דיל מוכן יוצא ---- */
   var smart = $('#smart'), sf = $('#smart-form'), sm = {}, SAY = {
     auth: 'פג תוקף הכניסה. צאי והיכנסי שוב.', setup: 'המילוי החכם עדיין לא מחובר. צריך להוסיף מפתח API בהגדרות ותקציב, ובינתיים אפשר למלא ידנית.', credit: 'נגמר הקרדיט בחשבון Claude. צריך לטעון אותו, ובינתיים אפשר למלא ידנית.',
-    budget: 'הגעת לתקציב החודשי של המילוי החכם. אפשר להגדיל אותו בהגדרות, או למלא ידנית.', key: 'מפתח ה־API לא תקין. אפשר להחליף אותו בהגדרות ותקציב.',
+    budget: 'הגעת לתקציב החודשי. אפשר להגדיל אותו בהגדרות, או למלא ידנית.', key: 'מפתח ה־API לא תקין. אפשר להחליף אותו בהגדרות ותקציב.',
     busy: 'יש עומס כרגע. נסי שוב בעוד דקה.', input: 'התמונה או ההערות גדולות מדי.', unreadable: 'לא מצאתי פרטים של דיל. נסי תמונה ברורה יותר או כתבי את הפרטים בהערות.'
   };
   function smErr(t) { $('.quiz__err', smart).textContent = t || ''; }
@@ -193,6 +193,8 @@
   function smEnd() { if (sm.stop) sm.stop.abort(); if (sm.url) URL.revokeObjectURL(sm.url); smBusy(''); sm = {}; smart.close(); }
   $('#add').onclick = function () { sm = { check: [] }; sf.reset(); $('#sm-fix').value = ''; smErr(); smBusy(''); smShow(); smart.showModal(); smart.scrollTop = 0; };
   smart.addEventListener('cancel', function (e) { e.preventDefault(); if (!sm.busy && !sm.deal) smEnd(); });
+  /* הדפדפן מרשה לסגור בכוח בלחיצה שנייה על Esc או חזרה. אם יש עבודה פתוחה, פותחים מיד מחדש */
+  smart.addEventListener('close', function () { if (!smart.open && (sm.busy || sm.deal)) smart.showModal(); });
   $('#sm-no').onclick = smEnd;
   $('#sm-file').onchange = async function () {
     var f = this.files[0]; if (!f) return; smErr();
@@ -225,7 +227,78 @@
   };
   $('#sm-manual').onclick = function () { var d = sm.deal, b = sm.blob; smEnd(); edit(null, d, b); };
 
-  /* ---- מפתח, תקציב ושימוש ---- */
+  /* ---- פליירים: הטקסט מ-Claude, התמונה מ-fal, והעיצוב מצויר ב-flyer.js ---- */
+  var fd = $('#flyer'), ff = $('#fl-form'), fe = $('#fl-edit'), fl = {}, PHONE = '052-2606418';
+  Object.assign(SAY, { imgsetup: 'כדי ליצור תמונה צריך להוסיף מפתח fal.ai בהגדרות ותקציב. אפשר גם לבחור "תמונה שלי".', imgkey: 'מפתח התמונות לא תקין. אפשר להחליף אותו בהגדרות ותקציב, או לבחור "תמונה שלי".', imgcredit: 'נגמר הקרדיט בחשבון fal.ai. אפשר לטעון אותו, או לבחור "תמונה שלי".' });
+  function flErr(t) { $('.quiz__err', fd).textContent = t || ''; }
+  function flBusy(t) { fl.busy = !!t; $('#fl-wait').textContent = t || ''; fd.classList.toggle('is-busy', !!t); fd.querySelectorAll('button:not(#fl-no),input,textarea,select').forEach(function (e) { e.disabled = !!t; }); }
+  function blank() { var c = document.createElement('canvas'), x, g; c.width = 1080; c.height = 1350; x = c.getContext('2d'); g = x.createLinearGradient(0, 0, 0, 1350); g.addColorStop(0, '#e9a6b8'); g.addColorStop(.6, '#f3c9b5'); g.addColorStop(1, '#a33f62'); x.fillStyle = g; x.fillRect(0, 0, 1080, 1350); return c; }
+  function flRead() {
+    var v = function (k) { return fe.elements[k].value.trim(); }, p = v('price'), d = fl.deal, a = v('start_date') || null, b = v('end_date') || null, t = v('items').split('\n').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 5), was = fl.f.items.map(function (i) { return i.text; });
+    if (t.join('\n') !== was.join('\n')) { fl.f.items = t.map(function (s, i) { var o = fl.f.items.find(function (x) { return x.text === s; }) || fl.f.items[i]; return { icon: o ? o.icon : 'check', text: s }; }); d.includes = t; }
+    if (a !== d.start_date) d.expires_on = null;
+    d.start_date = a; d.end_date = a && b && b >= a ? b : null; d.price = p !== '' && Number(p) >= 0 && Number(p) < 1e8 ? Number(p) : null; d.currency = v('currency'); d.price_note = v('price_note');
+    fl.f.hook = v('hook'); fl.f.places = v('places'); fl.f.sub = v('sub'); fl.f.word = v('word');
+  }
+  function flData() {
+    var d = fl.deal, f = fl.f, w = f.word.replace(/["״]/g, '');
+    return { hook: f.hook || d.title, places: f.places, sub: f.sub, items: f.items, date: MT.dates(d), price: MT.price(d), price_note: d.price == null ? '' : d.price_note, cta: w ? 'שלחו לי ״' + w + '״ בוואטסאפ' : 'שלחו לי הודעה בוואטסאפ', phone: PHONE, fine: (d.price == null ? 'בכפוף לזמינות.' : 'המחיר נכון לרגע הפרסום ובכפוף לזמינות.') + (fl.mine ? '' : ' התמונה להמחשה.') };
+  }
+  function flPaint(cv, size) { return FLYER.draw(cv, { tpl: fl.tpl, size: size, img: fl.img || blank(), d: flData() }); }
+  async function flDraw() {
+    if (!fl.f) return; var me = fl;
+    ['tpl', 'size'].forEach(function (k) { $('#fl-' + k).querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === fl[k]); }); });
+    if (me.drawing) { me.again = true; return; } me.drawing = true;
+    try { var cv = $('#fl-cv'); await flPaint(cv, me.size); cv.setAttribute('aria-label', 'תצוגה של הפלייר: ' + flData().hook); } finally { me.drawing = false; }
+    if (me.again) { me.again = false; if (me === fl) flDraw(); }
+  }
+  function flFill() {
+    var d = fl.deal, f = fl.f; ['hook', 'places', 'sub', 'word'].forEach(function (k) { fe.elements[k].value = f[k]; });
+    ['start_date', 'end_date', 'price', 'price_note', 'currency'].forEach(function (k) { fe.elements[k].value = d[k] == null ? '' : d[k]; });
+    fe.elements.items.value = f.items.map(function (i) { return i.text; }).join('\n'); $('#fl-caption').value = f.caption;
+    $('#fl-check').hidden = !fl.check.length; $('#fl-check ul').innerHTML = fl.check.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+  }
+  function flShow() { var on = !!fl.f; ff.hidden = on; $('#fl-out').hidden = !on; $('#fl-title').textContent = on ? 'הפלייר שלך' : 'פלייר חדש'; $('#fl-go').textContent = on ? 'הורדת הפלייר' : 'יצירת הפלייר'; }
+  function flOpen(notes) { fl = { tpl: 'bold', size: 'post', check: [] }; ff.reset(); fe.reset(); ff.notes.value = notes || ''; flErr(); flBusy(''); flShow(); $('details', fd).open = false; fd.showModal(); fd.scrollTop = 0; }
+  function flEnd() { if (fl.stop) fl.stop.abort(); flBusy(''); fl = {}; fd.close(); }
+  async function flAsk(body) {
+    var me = fl, stop = me.stop = new AbortController(), late = setTimeout(function () { stop.abort(); }, 140000);
+    try { var r = await aiCall(body, stop.signal), o = await r.json().catch(function () { return {}; }); if (!r.ok) throw { say: o.error === 'setup' || r.status === 404 ? 'כדי ליצור פלייר צריך להוסיף מפתח Claude בהגדרות ותקציב.' : SAY[o.error] || 'משהו לא הצליח. נסי שוב.' }; return o; }
+    catch (e) { throw e.say ? e : { say: e.name === 'AbortError' ? 'זה לקח יותר מדי זמן. נסי שוב.' : why(e) }; }
+    finally { clearTimeout(late); aiLoad(); }
+  }
+  function flLoad(u) { return new Promise(function (ok, no) { var i = new Image(); i.crossOrigin = 'anonymous'; i.onload = function () { ok(i); }; i.onerror = function () { no({ say: 'התמונה לא נטענה. נסי "תמונה אחרת".' }); }; i.src = u; }); }
+  async function flPhoto() {
+    var me = fl; flErr(); flBusy('יוצרים תמונה ליעד. בערך חצי דקה…');
+    try { var o = await flAsk({ mode: 'image', prompt: me.f.prompt }), i = await flLoad(o.url); if (me !== fl) return; me.img = i; me.mine = false; await flDraw(); }
+    catch (e) { if (me === fl) flErr(e.say || why(e)); } finally { if (me === fl) flBusy(''); }
+  }
+  async function flMake() {
+    var t = ff.notes.value.trim(), me = fl; flErr(); if (!sb) return flErr('הפליירים פועלים רק באתר המחובר.'); if (t.length < 4) return flErr('כתבי כמה מילים על הדיל.');
+    flBusy('כותבים את הפלייר בסגנון שלך…');
+    try { var o = await flAsk({ mode: 'flyer', notes: t }); if (me !== fl) return; fl.deal = o.deal; fl.f = o.flyer; fl.check = o.check || []; flFill(); flShow(); fd.scrollTop = 0; $('#fl-title').focus({ preventScroll: true }); await flDraw(); }
+    catch (e) { if (me === fl) { flErr(e.say || why(e)); flBusy(''); } return; }
+    await flPhoto();
+  }
+  function flBlob(size) { var c = document.createElement('canvas'); return flPaint(c, size).then(function () { return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', .92); }); }); }
+  $('#fly').onclick = function () { flOpen(''); };
+  fd.addEventListener('cancel', function (e) { e.preventDefault(); if (!fl.busy && !fl.f) flEnd(); });
+  fd.addEventListener('close', function () { if (!fd.open && (fl.busy || fl.f)) fd.showModal(); });
+  $('#fl-no').onclick = flEnd; $('#fl-again').onclick = flPhoto;
+  ['tpl', 'size'].forEach(function (k) { $('#fl-' + k).onclick = function (e) { var b = e.target.closest('button'); if (b) { fl[k] = b.dataset.v; flDraw(); } }; });
+  fe.oninput = function () { flRead(); flDraw(); }; fe.onsubmit = ff.onsubmit = function (e) { e.preventDefault(); };
+  $('#fl-file').onchange = async function () { var f = this.files[0]; if (!f) return; flErr(); try { fl.img = await createImageBitmap(await shrink(f, 2400)); fl.mine = true; await flDraw(); } catch (e) { flErr(BADPIC); } this.value = ''; };
+  $('#fl-copy').onclick = async function () { var t = $('#fl-caption'), b = this; try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); } b.textContent = 'הועתק'; setTimeout(function () { b.textContent = 'העתקת הטקסט'; }, 1800); };
+  $('#fl-go').onclick = async function () {
+    if (!fl.f) return flMake(); flErr();
+    var b = await flBlob(fl.size), a = document.createElement('a'), u = URL.createObjectURL(b); a.href = u; a.download = 'meitalis-' + (fl.deal.start_date || 'flyer') + '-' + fl.size + '.jpg'; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 10000);
+  };
+  $('#fl-site').onclick = async function () {
+    var d = Object.assign({}, fl.deal), ck = fl.check, b = await flBlob('post'); if (d.start_date && !d.expires_on) { var x = new Date(d.start_date + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); d.expires_on = x.toISOString().slice(0, 10); }
+    flEnd(); $('#add').onclick(); sm.deal = d; sm.check = ck; sm.blob = b; sm.url = URL.createObjectURL(b); smShow();
+  };
+
+  /* ---- מפתחות, תקציב ושימוש ---- */
   var ai = null, af = $('#ai-form'), ad = $('#ai-dlg');
   async function aiCall(body, signal) {
     var s = await sb.auth.getSession();
@@ -238,35 +311,40 @@
     var b = Number(ai.budget), s = Number(ai.spent), pc = b > 0 ? Math.min(100, s / b * 100) : 100, full = s >= b, bar = $('#ai-bar');
     $('#ai').hidden = false; bar.setAttribute('aria-valuenow', Math.round(pc)); bar.setAttribute('aria-valuetext', '$' + s.toFixed(2) + ' מתוך $' + b.toFixed(2));
     bar.className = 'ai__bar' + (full ? ' is-full' : pc >= 80 ? ' is-near' : ''); $('i', bar).style.width = pc + '%';
-    $('#ai-p').innerHTML = !ai.has_key ? 'עדיין לא מחובר. מוסיפים מפתח API בהגדרות.' : usd(s) + ' מתוך ' + usd(b) + (full ? '. הגעת לתקציב, והמילוי החכם נעצר.' : pc >= 80 ? '. התקציב כמעט נגמר.' : '');
+    $('#ai-p').innerHTML = !ai.has_key ? 'עדיין לא מחובר. מוסיפים מפתח API בהגדרות.' : usd(s) + ' מתוך ' + usd(b) + (full ? '. הגעת לתקציב, והבינה המלאכותית נעצרה.' : pc >= 80 ? '. התקציב כמעט נגמר.' : '');
   }
   function aiLive() { if (!document.hidden && !$('#panel').hidden) aiLoad(); }
   setInterval(aiLive, 20000); document.addEventListener('visibilitychange', aiLive);
   $('#ai-set').onclick = function () {
     af.reset(); $('.quiz__err', af).textContent = ''; af.budget.value = Number(ai.budget);
     $('#ai-k').textContent = ai.has_key ? 'שמור מפתח שמסתיים ב־' + ai.hint + '. משאירים ריק כדי לא לשנות.' : 'יוצרים מפתח ב־platform.claude.com ומדביקים כאן.';
-    $('#ai-rm').hidden = !ai.has_key; ad.showModal();
+    $('#ai-ik').textContent = ai.has_img ? 'שמור מפתח שמסתיים ב־' + ai.img_hint + '. משאירים ריק כדי לא לשנות.' : 'יוצרים מפתח ב־fal.ai/dashboard/keys ומדביקים כאן. כל תמונה עולה בערך 4 סנט.';
+    $('#ai-rm').hidden = !ai.has_key; $('#ai-irm').hidden = !ai.has_img; ad.showModal();
   };
   $('#ai-no').onclick = function () { ad.close(); };
   ad.addEventListener('close', function () { af.reset(); });
-  $('#ai-rm').onclick = async function () {
-    this.disabled = true;
-    try { must(await sb.rpc('ai_set_key', { secret: '' })); ad.close(); toast('המפתח הוסר. המילוי החכם כבוי.'); await aiLoad(); } catch (x) { $('.quiz__err', af).textContent = why(x); }
-    this.disabled = false;
-  };
+  function aiRemove(kind, say) {
+    return async function () {
+      this.disabled = true;
+      try { must(await sb.rpc('ai_set_key', { secret: '', kind: kind })); ad.close(); toast(say); await aiLoad(); } catch (x) { $('.quiz__err', af).textContent = why(x); }
+      this.disabled = false;
+    };
+  }
+  $('#ai-rm').onclick = aiRemove('claude', 'המפתח הוסר. המילוי החכם כבוי.'); $('#ai-irm').onclick = aiRemove('image', 'מפתח התמונות הוסר.');
   af.onsubmit = async function (e) {
-    e.preventDefault(); var err = $('.quiz__err', af), k = af.key.value.trim(), t = af.budget.value, n = Number(t), b = $('#ai-save');
-    err.textContent = t === '' || !(n >= 0 && n <= 1000) ? 'התקציב צריך להיות בין 0 ל־1000 דולר.' : k && !/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k) ? 'זה לא נראה כמו מפתח של Claude. הוא מתחיל ב־sk-ant-' : '';
+    e.preventDefault(); var err = $('.quiz__err', af), k = af.key.value.trim(), g = af.img.value.trim(), t = af.budget.value, n = Number(t), b = $('#ai-save');
+    err.textContent = t === '' || !(n >= 0 && n <= 1000) ? 'התקציב צריך להיות בין 0 ל־1000 דולר.' : k && !/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k) ? 'זה לא נראה כמו מפתח של Claude. הוא מתחיל ב־sk-ant-' : g && !/^[A-Za-z0-9-]+:[A-Za-z0-9]+$/.test(g) ? 'זה לא נראה כמו מפתח של fal.ai. יש בו נקודתיים באמצע.' : '';
     if (err.textContent) return;
     b.disabled = true; b.textContent = 'שומרים…';
     try {
       must(await sb.rpc('ai_set_budget', { amount: n }));
-      if (k) {
-        must(await sb.rpc('ai_set_key', { secret: k })); af.key.value = ''; await aiLoad();
-        var r = await aiCall({ test: true }), o = await r.json().catch(function () { return {}; });
-        if (!r.ok) { err.textContent = o.error === 'key' ? 'המפתח נשמר, אבל Claude לא מקבל אותו. בדקי שהעתקת את כולו.' : 'המפתח נשמר, אבל לא הצלחתי לבדוק אותו כרגע.'; return; }
+      var L = [[k, 'claude', af.key, true, 'Claude'], [g, 'image', af.img, 'image', 'fal.ai']];
+      for (var i = 0; i < 2; i++) if (L[i][0]) {
+        must(await sb.rpc('ai_set_key', { secret: L[i][0], kind: L[i][1] })); L[i][2].value = ''; await aiLoad();
+        var r = await aiCall({ test: L[i][3] }), o = await r.json().catch(function () { return {}; });
+        if (!r.ok) { err.textContent = /key/.test(o.error) ? 'המפתח נשמר, אבל ' + L[i][4] + ' לא מקבל אותו. בדקי שהעתקת את כולו.' : 'המפתח של ' + L[i][4] + ' נשמר, אבל לא הצלחתי לבדוק אותו כרגע.'; return; }
       }
-      ad.close(); toast(k ? 'המפתח נבדק ועובד. התקציב נשמר.' : 'התקציב נשמר'); await aiLoad();
+      ad.close(); toast(k || g ? 'המפתח נבדק ועובד. התקציב נשמר.' : 'התקציב נשמר'); await aiLoad();
     } catch (x) { err.textContent = why(x); } finally { b.disabled = false; b.textContent = 'שמירה'; }
   };
 
