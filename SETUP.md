@@ -28,7 +28,7 @@ When the DNS check passes, tick **Enforce HTTPS**.
 
 ## 4. Smart deal filling and flyer generator
 1. Supabase **SQL Editor** > paste all of `supabase/smart-deal.sql` > Run.
-2. Supabase **Edge Functions** > Deploy a new function > name it exactly `smart-deal` > paste `supabase/functions/smart-deal/index.ts`. Turn **off** "Verify JWT with legacy secret": the function checks for the admin itself.
+2. Supabase **Edge Functions** > Deploy a new function > name it exactly `smart-deal` > paste `supabase/functions/smart-deal/index.ts`. Leave "Verify JWT with legacy secret" on. The function also checks for the admin itself.
 3. In the control room > "הגדרות ותקציב": paste a Claude API key (platform.claude.com, writes the text) and a fal.ai key (fal.ai/dashboard/keys, makes the flyer photos, about 4 cents each), and set the monthly budget in dollars.
 
 Both keys sit encrypted in Supabase Vault and never return to the browser. The budget counts this site only, by calendar month in Israel. The last action before the limit can pass it by a few cents. The words, price and logo on a flyer are drawn by `js/flyer.js`, not by the photo AI, so they are always exact.

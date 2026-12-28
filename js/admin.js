@@ -302,7 +302,7 @@
   var ai = null, af = $('#ai-form'), ad = $('#ai-dlg');
   async function aiCall(body, signal) {
     var s = await sb.auth.getSession();
-    return fetch(MT.url + '/functions/v1/smart-deal', { method: 'POST', signal: signal, headers: { 'content-type': 'application/json', apikey: window.MT_CONFIG.supabaseKey, authorization: 'Bearer ' + (s.data.session ? s.data.session.access_token : '') }, body: JSON.stringify(body) });
+    return fetch(MT.url + '/functions/v1/smart-deal', { method: 'POST', signal: signal, headers: { 'content-type': 'application/json', apikey: window.MT_CONFIG.supabaseKey, authorization: 'Bearer ' + window.MT_CONFIG.supabaseKey, 'x-user-token': s.data.session ? s.data.session.access_token : '' }, body: JSON.stringify(body) });
   }
   function usd(n) { return '<bdi>$' + Number(n).toFixed(2) + '</bdi>'; }
   async function aiLoad() {

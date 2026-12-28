@@ -1,5 +1,5 @@
 // שלושה מצבים: דיל מתוך פלייר והערות, טקסט לפלייר חדש (flyer), ותמונה לפלייר (image). לא שומר כלום: השמירה רק אחרי אישור בחדר הבקרה.
-// מפתח ה-API והתקציב מוגדרים בחדר הבקרה (supabase/smart-deal.sql). פורסים עם "Verify JWT" כבוי, כי הבדיקה (is_admin) נעשית כאן.
+// מפתח ה-API והתקציב מוגדרים בחדר הבקרה (supabase/smart-deal.sql). הכניסה של מיטל מגיעה ב-x-user-token ונבדקת כאן (is_admin). ב-Authorization עובר רק המפתח הציבורי, כדי ש-"Verify JWT" יישאר דלוק.
 import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
 import { betaZodOutputFormat } from "npm:@anthropic-ai/sdk@1.25.0/helpers/beta/zod";
 import { z } from "npm:zod@4.6.7";
@@ -142,10 +142,10 @@ function tidy(d: Draft, today: string) {
 }
 
 async function isAdmin(req: Request) {
-  const auth = req.headers.get("authorization"), apikey = req.headers.get("apikey");
-  if (!auth || !apikey) return false;
+  const token = req.headers.get("x-user-token"), apikey = req.headers.get("apikey");
+  if (!token || !apikey) return false;
   const r = await fetch(Deno.env.get("SUPABASE_URL") + "/rest/v1/rpc/is_admin", {
-    method: "POST", headers: { authorization: auth, apikey, "content-type": "application/json" }, body: "{}",
+    method: "POST", headers: { authorization: "Bearer " + token, apikey, "content-type": "application/json" }, body: "{}",
   });
   return r.ok && (await r.json()) === true;
 }
@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const cors = {
     "access-control-allow-origin": ORIGINS.includes(origin) ? origin : ORIGINS[0],
-    "access-control-allow-headers": "authorization, apikey, content-type", "access-control-allow-methods": "POST", vary: "Origin",
+    "access-control-allow-headers": "authorization, apikey, content-type, x-user-token", "access-control-allow-methods": "POST", vary: "Origin",
   };
   const send = (body: unknown, status = 200) => Response.json(body, { status, headers: cors });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
