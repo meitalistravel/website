@@ -281,7 +281,7 @@ async function db(fn: string, args = {}) {
   return t ? JSON.parse(t) : null;
 }
 
-if (import.meta.main) Deno.serve(async (req) => {
+Deno.serve(async (req) => {
   const origin = req.headers.get("origin") ?? "";
   const cors = {
     "access-control-allow-origin": ORIGINS.includes(origin) ? origin : ORIGINS[0],
