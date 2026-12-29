@@ -74,8 +74,8 @@
     if (l.map(function (d) { return [d.url, d.caption, d.video_url].join('|'); }).join() === now) return;
     s.closest('.reels').hidden = !l.length;
     s.innerHTML = l.map(function (d) {
-      var im = esc(MT.img(d.image_url)), v = esc(MT.vid(d.video_url));
-      return '<a class="reel" href="' + (/^https:\/\/www\.instagram\.com\//.test(d.url) ? esc(d.url) : '#') + '" target="_blank" rel="noopener">' + (v ? '<video src="' + v + '" poster="' + im + '" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>' : '<img src="' + im + '" alt="" loading="lazy">') + '<span class="reel__cap">' + esc(d.caption) + '<span class="sr"> (נפתח באינסטגרם)</span></span></a>';
+      var im = esc(MT.img(d.image_url)), v = esc(MT.vid(d.video_url)), ig = /\/embed\/$/.test(d.video_url) && MT.ig(d.url);
+      return '<a class="reel' + (ig ? ' reel--ig' : '') + '" href="' + (/^https:\/\/www\.instagram\.com\//.test(d.url) ? esc(d.url) : '#') + '" target="_blank" rel="noopener">' + (ig ? MT.igFrame(d.url) : v ? '<video src="' + v + '" poster="' + im + '" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>' : '<img src="' + im + '" alt="" loading="lazy">') + '<span class="reel__cap">' + esc(d.caption) + '<span class="sr"> (נפתח באינסטגרם)</span></span></a>';
     }).join('');
     if (l.length) arrows(s); dispatchEvent(new Event('mt:reels'));
   }).catch(function () {});

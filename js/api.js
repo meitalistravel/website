@@ -27,6 +27,9 @@ window.MT = (function () {
     esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); },
     img: function (u, base) { return /^https:\/\//.test(u || '') || /^data:image\//.test(u || '') ? u : /^img\//.test(u || '') ? (base || '') + u : ''; },
     vid: function (u, base) { return /^https:\/\//.test(u || '') ? u : /^video\//.test(u || '') ? (base || '') + u : ''; },
+    /* הנגן הרשמי של אינסטגרם, לפי הקישור בלבד */
+    ig: function (u) { var m = /^https:\/\/www\.instagram\.com\/(?:[A-Za-z0-9._]+\/)?(reel|p|tv)\/([A-Za-z0-9_-]+)\//.exec(u || ''); return m ? 'https://www.instagram.com/' + m[1] + '/' + m[2] + '/embed/' : ''; },
+    igFrame: function (u) { return '<iframe src="' + MT.ig(u) + '" loading="lazy" title="סרטון מאינסטגרם" inert></iframe>'; },
     reels: async function () {
       if (!live) return null;
       var r = await fetch(url + '/rest/v1/reels?select=url,caption,image_url,video_url&is_active=eq.true&order=sort_order.asc,created_at.desc', { headers: { apikey: C.supabaseKey } });

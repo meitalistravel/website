@@ -242,7 +242,7 @@
     try { reels = must(await sb.from('reels').select('*').order('sort_order').order('created_at', { ascending: false })); } catch (e) { return toast(why(e), true); }
     $('#go-reels').hidden = false;
     $('#rl-rows').innerHTML = reels.length ? reels.map(function (d, i) {
-      return '<li class="row' + (d.is_active ? '' : ' off') + '"><img src="' + esc(MT.img(d.image_url, '../')) + '" alt=""><div><h2>' + esc(d.caption) + '</h2><p><a class="link" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer">פתיחה באינסטגרם</a></p><p class="st' + (d.is_active ? '' : ' no') + '">' + (d.is_active ? 'מוצג באתר' : 'מוסתר') + '</p></div>' +
+      return '<li class="row' + (d.is_active ? '' : ' off') + '">' + (/\/embed\/$/.test(d.video_url) ? '<div class="ph rl-th">' + MT.igFrame(d.url) + '</div>' : '<img src="' + esc(MT.img(d.image_url, '../')) + '" alt="">') + '<div><h2>' + esc(d.caption) + '</h2><p><a class="link" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer">פתיחה באינסטגרם</a></p><p class="st' + (d.is_active ? '' : ' no') + '">' + (d.is_active ? 'מוצג באתר' : 'מוסתר') + '</p></div>' +
         '<div class="acts" data-i="' + i + '"><button data-a="edit">עריכה</button><button data-a="toggle">' + (d.is_active ? 'הסתרה' : 'הצגה') + '</button><button data-a="up" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>↑</button><button data-a="down" aria-label="הזזה למטה"' + (i < reels.length - 1 ? '' : ' disabled') + '>↓</button><button data-a="del" class="del">מחיקה</button></div></li>';
     }).join('') : '<li class="row"><p style="grid-column:1/-1">אין סרטונים, ולכן המקטע לא מוצג באתר.</p></li>';
   }
@@ -250,7 +250,6 @@
     var v = Object.assign({}, d); delete v.id;
     if (!must(await (d.id ? sb.from('reels').update(v).eq('id', d.id) : sb.from('reels').insert(v)).select('id')).length) throw new Error('permission');
   }
-  async function rlUp(b) { var t = b.type.split(';')[0], n = crypto.randomUUID() + '.' + t.split('/')[1]; must(await sb.storage.from('reels').upload(n, new Blob([b], { type: t }), { contentType: t, cacheControl: '31536000' })); return sb.storage.from('reels').getPublicUrl(n).data.publicUrl; }
   async function rlDrop(l) { var p = l.map(function (u) { return String(u || '').split('/storage/v1/object/public/reels/')[1]; }).filter(Boolean); if (p.length) await sb.storage.from('reels').remove(p).catch(function () {}); }
   $('#rl-rows').onclick = async function (e) {
     var b = e.target.closest('button'); if (!b) return; var i = +b.parentNode.dataset.i, d = reels[i], a = b.dataset.a;
@@ -272,47 +271,10 @@
     var m = String(t).match(/(?:^|\/\/|\s)(?:www\.|m\.)?instagram\.com\/((?:share\/)?(?:[A-Za-z0-9._]+\/)?(?:reel|reels|p|tv)\/[A-Za-z0-9_-]+|share\/[A-Za-z0-9_-]+)/i);
     return m ? 'https://www.instagram.com/' + m[1].replace(/(^|\/)reels\//, '$1reel/') + '/' : '';
   }
-  function rlPic() {
-    var v = $('#rl-vid'), im = $('#rl-img'); if (rl.shown) URL.revokeObjectURL(rl.shown); rl.shown = '';
-    var vu = rl.video ? (rl.shown = URL.createObjectURL(rl.video)) : !rl.image && rl.d && rl.d.video_url ? MT.vid(rl.d.video_url, '../') : '', iu = vu ? '' : rl.image ? (rl.shown = URL.createObjectURL(rl.image)) : rl.d ? MT.img(rl.d.image_url, '../') : '';
-    v.hidden = !vu; if (vu) { v.src = vu; v.play().catch(function () {}); } else v.removeAttribute('src');
-    im.hidden = !iu; if (iu) im.src = iu; else im.removeAttribute('src');
-    $('#rl-pick').textContent = vu || iu ? 'החלפת הסרטון או התמונה' : 'בחירת הסרטון או תמונה מהטלפון';
-  }
+  function rlPic() { var u = rlUrl(rf.url.value), e = MT.ig(u), p = $('#rl-pre'); if (p.dataset.u === e) return; p.dataset.u = e; p.hidden = !e; p.innerHTML = e ? MT.igFrame(u) : ''; }
   function rlOpen(d) { rl = { d: d || null }; rf.reset(); rlErr(); rlBusy(''); $('#rl-title').textContent = d ? 'עריכת סרטון' : 'סרטון חדש מאינסטגרם'; if (d) { rf.url.value = d.url; rf.caption.value = d.caption; } rlPic(); rd.showModal(); rd.scrollTop = 0; }
-  function rlEnd() { rl.gone = true; if (rl.shown) URL.revokeObjectURL(rl.shown); $('#rl-vid').removeAttribute('src'); rl = {}; rd.close(); }
-  function when(el, ev, ms) { return new Promise(function (ok, no) { var t = setTimeout(function () { no(new Error('time')); }, ms); el.addEventListener(ev, function () { clearTimeout(t); ok(); }, { once: true }); el.addEventListener('error', function () { clearTimeout(t); no(new Error('media')); }, { once: true }); }); }
-  /* חותכים את המדיה ליחס של טלפון */
-  function phone(im, w, h, iw, ih) { var c = document.createElement('canvas'), k = Math.max(w / iw, h / ih); c.width = w; c.height = h; c.draw = function () { c.getContext('2d').drawImage(im, (w - iw * k) / 2, (h - ih * k) / 2, iw * k, ih * k); }; c.draw(); return c; }
-  async function cover(c) { var mk = function (t) { return new Promise(function (ok) { c.toBlob(ok, t, .84); }); }, b = await mk('image/webp'); return b && b.type === 'image/webp' ? b : mk('image/jpeg'); }
-  /* סרטון שלם מהטלפון כבד מדי לאתר: מקליטים ממנו 8 שניות, בלי קול */
-  async function clip(f, me) {
-    var v = $('#rl-vid'), u = URL.createObjectURL(f), out = {}; v.hidden = false; $('#rl-img').hidden = true;
-    try {
-      v.pause(); v.loop = false; var ready = when(v, 'loadeddata', 25000); v.src = u; v.load(); await ready;
-      var W = v.videoWidth, H = v.videoHeight, len = isFinite(v.duration) ? v.duration : 8, at = Math.min(1, len / 4); if (!W) throw new Error('media');
-      var s = when(v, 'seeked', 10000); v.currentTime = at; await s; out.image = await cover(phone(v, 540, 960, W, H));
-      try {
-        var type = ['video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); }); if (!type) throw new Error('rec');
-        s = when(v, 'seeked', 10000); v.currentTime = 0; await s;
-        var c = phone(v, 480, 852, W, H), parts = [], rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 1100000 }), end = when(rec, 'stop', 30000), on = true;
-        rec.ondataavailable = function (e) { if (e.data.size) parts.push(e.data); };
-        await v.play(); rec.start(); (function step() { if (!on) return; c.draw(); requestAnimationFrame(step); })();
-        await new Promise(function (ok) { var t0 = Date.now(), t = setInterval(function () { if (me.gone || v.ended || v.currentTime >= 8 || Date.now() - t0 > 14000) { clearInterval(t); ok(); } }, 60); });
-        on = false; rec.stop(); await end; out.video = new Blob(parts, { type: type.split(';')[0] }); if (out.video.size < 5000) throw new Error('rec');
-      } catch (e) { on = false; out.video = f.size < 15e6 && /^video\/(mp4|webm)$/.test(f.type) ? f : null; }
-      return out;
-    } finally { v.pause(); v.loop = true; URL.revokeObjectURL(u); }
-  }
-  $('#rl-file').onchange = async function () {
-    var f = this.files[0], me = rl; this.value = ''; if (!f) return; rlErr();
-    var mov = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name); rlBusy(mov ? 'מכינים קטע קצר לאתר. זה לוקח כ־10 שניות, ולא לצאת מהמסך…' : 'מכינים את התמונה…');
-    try {
-      if (mov) { var o = await clip(f, me); if (me !== rl) return; me.image = o.image; me.video = o.video; if (!o.video) rlErr('לא הצלחתי להכין קטע מהסרטון, ולכן תוצג תמונה מתוכו.'); }
-      else { var b = await createImageBitmap(f), im = await cover(phone(b, 540, 960, b.width, b.height)); if (me !== rl) return; me.image = im; me.video = null; }
-    } catch (e) { if (me === rl) rlErr(mov ? 'לא הצלחתי לפתוח את הסרטון. נסי קובץ MP4, או תמונה במקום.' : BADPIC); }
-    if (me === rl) { rlBusy(''); rlPic(); }
-  };
+  function rlEnd() { rl = {}; rf.url.value = ''; rlPic(); rd.close(); }
+  rf.url.addEventListener('input', function () { rlErr(); rlPic(); });
   /* מסך נפרד. גם כפתור החזרה של הטלפון מחזיר לדילים */
   function rlView(on) { $('#panel').classList.toggle('on-reels', on); $('#reels').hidden = !on; $('#p-title').textContent = on ? 'סרטונים מהאינסטגרם' : 'הדילים שלי'; toast(''); scrollTo(0, 0); $('#p-title').focus({ preventScroll: true }); }
   $('#go-reels').onclick = function () { history.pushState({ reels: 1 }, ''); rlView(true); };
@@ -324,19 +286,20 @@
   rd.addEventListener('cancel', function (e) { e.preventDefault(); if (!rl.busy) rlEnd(); });
   rd.addEventListener('close', function () { if (!rd.open && rl.busy) rd.showModal(); });
   rf.onsubmit = async function (e) {
-    e.preventDefault(); var me = rl, u = rlUrl(rf.url.value), t = rf.caption.value.trim(), up = []; rlErr(); if (me.busy) return;
+    e.preventDefault(); var me = rl, u = rlUrl(rf.url.value), t = rf.caption.value.trim(); rlErr(); if (me.busy) return;
+    if (/\/share\//.test(u)) { rlErr('זה קישור שיתוף מקוצר. פותחים אותו בדפדפן ומעתיקים את הכתובת המלאה, שיש בה /reel/ או /p/.'); return rf.url.focus(); }
     if (!u) { rlErr('זה לא נראה כמו קישור לסרטון או לפוסט באינסטגרם.'); return rf.url.focus(); }
     if (reels.some(function (x) { return x.url.split('/').slice(-2)[0] === u.split('/').slice(-2)[0] && (!me.d || x.id !== me.d.id); })) return rlErr('הסרטון הזה כבר נמצא ברשימה.');
     if (t.length < 2) { rlErr('כתבי כמה מילים שיופיעו על הסרטון.'); return rf.caption.focus(); }
-    if (!me.d && !me.image) return rlErr('צריך לבחור את הסרטון או תמונה.');
     rlBusy('שומרים…');
     try {
       var d = { url: u, caption: t };
-      if (me.image) { up.push(d.image_url = await rlUp(me.image)); d.video_url = ''; if (me.video) up.push(d.video_url = await rlUp(me.video)); }
+      var fresh = !me.d || MT.ig(me.d.url).split('/')[4] !== MT.ig(u).split('/')[4]; /* קישור חדש: הכול מגיע מאינסטגרם */
+      if (fresh) { d.video_url = MT.ig(u); d.image_url = 'img/avatar.webp'; }
       if (me.d) d.id = me.d.id; else { d.is_active = true; d.sort_order = Math.min.apply(null, [1].concat(reels.map(function (x) { return x.sort_order; }))) - 1; }
-      await rlSave(d); if (me.d && me.image) await rlDrop([me.d.image_url, me.d.video_url]);
+      await rlSave(d); if (me.d && fresh) await rlDrop([me.d.image_url, me.d.video_url]);
       if (me === rl) rlEnd(); toast(me.d ? 'הסרטון עודכן' : 'הסרטון נוסף לאתר'); await rlLoad(); scrollTo(0, 0);
-    } catch (x) { await rlDrop(up); if (me === rl) { rlBusy(''); rlErr(why(x)); } }
+    } catch (x) { if (me === rl) { rlBusy(''); rlErr(why(x)); } }
   };
 
   /* ---- פליירים: הטקסט והעיצוב השלם מ-OpenAI. fl.art שומר כל גרסה מוכנה לפי סגנון וגודל ---- */
