@@ -12,7 +12,43 @@
   $('#demo').hidden = !MT.demo;
 
   function show(id) { ['login', 'newpass', 'panel'].forEach(function (s) { $('#' + s).hidden = s !== id; }); }
-  function toast(t, bad) { var e = $('#toast'); e.textContent = t; e.classList.toggle('bad', !!bad); if (bad) scrollTo(0, 0); }
+  var gone; /* הודעה קצרה בתחתית המסך. שגיאה נשארת יותר זמן */
+  function toast(t, bad) { var e = $('#toast'); clearTimeout(gone); e.textContent = t; e.classList.toggle('bad', !!bad); if (t) gone = setTimeout(function () { e.textContent = ''; }, bad ? 15000 : 6000); }
+
+  /* ---- המסכים: דילים, סרטונים, הגדרות. כפתור החזרה של הטלפון חוזר לדילים ---- */
+  var NAMES = { '': 'הדילים שלי', reels: 'הסרטונים שלי', set: 'הגדרות' }, screen = '';
+  function subs() {
+    var on = screen === 'reels' ? reels.filter(function (x) { return x.is_active; }).length : deals.filter(MT.visible).length, all = screen === 'reels' ? reels.length : deals.length;
+    $('#p-sub').textContent = screen === 'set' || !all ? '' : (on === 1 ? 'אחד מוצג באתר' : on + ' מוצגים באתר') + (all > on ? ', ' + (all - on === 1 ? 'אחד לא מוצג' : all - on + ' לא מוצגים') : '');
+  }
+  function view(v, quiet) {
+    v = v in NAMES && v !== null ? v : ''; screen = v; $('#deals').hidden = !!v; $('#reels').hidden = v !== 'reels'; $('#set').hidden = v !== 'set'; $('#p-title').textContent = NAMES[v]; subs();
+    document.querySelectorAll('.tabs button').forEach(function (b) { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    if (!quiet) { toast(''); scrollTo(0, 0); $('#p-title').focus({ preventScroll: true }); }
+  }
+  function place() { return (history.state && history.state.v) || ''; }
+  $('.tabs').onclick = function (e) {
+    var b = e.target.closest('button'), v = b && b.dataset.v; if (!b) return; if (v === screen) return scrollTo({ top: 0, behavior: 'smooth' });
+    if (!v) return history.back(); history[place() ? 'replaceState' : 'pushState']({ v: v }, ''); view(v);
+  };
+  addEventListener('popstate', function () { if (place() !== screen) view(place()); });
+  $('#a11y').onclick = function () { $('#a11y-btn').click(); };
+  $('#reload').onclick = function () { location.reload(); };
+
+  /* שורה ברשימה (דיל או סרטון). שאר הפעולות נפתחות מתחת ל"⋯" */
+  function row(o) {
+    var id = 'm-' + o.id;
+    return '<li class="row' + (o.live ? '' : ' off') + '">' + o.pic + '<div class="row__in"><h2>' + esc(o.title) + '</h2><p class="row__sub">' + o.sub + '</p></div>' +
+      '<div class="acts" data-i="' + o.i + '"><p class="st' + (o.live ? '' : ' no') + '">' + o.st + '</p><span class="acts__m"><button type="button" data-a="edit" aria-label="עריכה: ' + esc(o.title) + '">עריכה</button><button type="button" class="dots" data-a="more" aria-label="עוד פעולות: ' + esc(o.title) + '" aria-controls="' + esc(id) + '" aria-expanded="' + (o.id === opened) + '">⋯</button></span>' +
+      '<div class="more" id="' + esc(id) + '"' + (o.id === opened ? '' : ' hidden') + '><button type="button" data-a="toggle">' + (o.on ? 'הסתרה מהאתר' : 'הצגה באתר') + '</button><button type="button" data-a="up"' + (o.i ? '' : ' disabled') + '>↑ למעלה</button><button type="button" data-a="down"' + (o.i < o.n - 1 ? '' : ' disabled') + '>↓ למטה</button><button type="button" data-a="del" class="del">מחיקה</button></div></div></li>';
+  }
+  var opened = null;
+  function more(b, id) {
+    var was = b.getAttribute('aria-expanded') === 'true'; opened = was ? null : id;
+    document.querySelectorAll('.dots').forEach(function (x) { var on = x === b && !was; x.setAttribute('aria-expanded', on); x.closest('.acts').querySelector('.more').hidden = !on; });
+  }
+  /* אחרי שהרשימה מתעדכנת, הסימון נשאר על אותו כפתור */
+  function back(ul, id, a) { var b = ul.querySelector('[id="m-' + CSS.escape(id) + '"] [data-a="' + a + '"]'); if (b && b.disabled) b = b.closest('.acts').querySelector('.dots'); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); } }
   function must(r) { if (r.error) throw r.error; return r.data; }
   function why(e) {
     var m = (e && e.message) || '';
@@ -48,7 +84,7 @@
       if (ok.error && !/permission/i.test(ok.error.message || '') && ok.status !== 401) { show('panel'); toast(why(ok.error), true); return; }
       if (ok.error || ok.data !== true) { await sb.auth.signOut({ scope: 'local' }); show('login'); $('#login .quiz__err').textContent = ok.error ? why(ok.error) : 'למשתמש הזה אין הרשאת ניהול.'; return; }
     }
-    show('panel'); aiLoad(); await Promise.all([load(), rlLoad()]);
+    show('panel'); view(place(), true); aiLoad(); await Promise.all([load(), rlLoad()]);
   }
   $('#login-form').onsubmit = async function (e) {
     e.preventDefault(); var f = e.target, err = $('.quiz__err', f), b = $('.btn', f); err.textContent = '';
@@ -72,7 +108,7 @@
     e.preventDefault(); var r = await sb.auth.updateUser({ password: e.target.password.value });
     if (r.error) $('.quiz__err', e.target).textContent = 'הסיסמה לא נשמרה. בחרי סיסמה אחרת, ארוכה יותר.'; else { history.replaceState(null, '', location.pathname); enter(); }
   };
-  $('#logout').onclick = async function () { sessionStorage.removeItem('mt_demo_in'); if (sb) await sb.auth.signOut({ scope: 'local' }); deals = []; $('#rows').innerHTML = ''; if (!$('#reels').hidden) rlView(false); show('login'); };
+  $('#logout').onclick = async function () { sessionStorage.removeItem('mt_demo_in'); if (sb) await sb.auth.signOut({ scope: 'local' }); deals = []; $('#rows').innerHTML = ''; opened = null; history.replaceState(null, ''); view('', true); toast(''); show('login'); };
 
   /* ---- שינוי סיסמה ---- */
   var pass = $('#pass'), pf = $('#pass-form');
@@ -106,12 +142,12 @@
   function draw() {
     $('#rows').innerHTML = deals.length ? deals.map(function (d, i) {
       var u = MT.img(d.image_url, '../'), v = MT.visible(d), st = v ? 'מוצג באתר' : d.is_active ? 'הסתיים, לא מוצג' : 'מוסתר';
-      return '<li class="row' + (v ? '' : ' off') + '">' + (u ? '<img src="' + esc(u) + '" alt="">' : '<div class="ph"></div>') + '<div><h2>' + esc(d.title) + '</h2><p>' + [MT.dates(d), MT.price(d)].filter(Boolean).map(function (x) { return '<bdi>' + x + '</bdi>'; }).join(' | ') + '</p><p class="st' + (v ? '' : ' no') + '">' + st + '</p></div>' +
-        '<div class="acts" data-i="' + i + '"><button data-a="edit">עריכה</button><button data-a="toggle">' + (d.is_active ? 'הסתרה' : 'הצגה') + '</button><button data-a="up" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>↑</button><button data-a="down" aria-label="הזזה למטה"' + (i < deals.length - 1 ? '' : ' disabled') + '>↓</button><button data-a="del" class="del">מחיקה</button></div></li>';
-    }).join('') : '<li class="row"><p style="grid-column:1/-1">אין עדיין דילים. לחצי על "דיל חדש" כדי להוסיף את הראשון.</p></li>';
+      return row({ id: d.id, i: i, n: deals.length, live: v, on: d.is_active, st: st, title: d.title, pic: u ? '<img src="' + esc(u) + '" alt="">' : '<div class="ph"></div>', sub: [MT.dates(d), MT.price(d)].filter(Boolean).map(function (x) { return '<bdi>' + x + '</bdi>'; }).join(' · ') });
+    }).join('') : '<li class="none">אין עדיין דילים. לחצי על "דיל חדש" כדי להוסיף את הראשון.</li>'; subs();
   }
   $('#rows').onclick = async function (e) {
-    var b = e.target.closest('button'); if (!b) return; var i = +b.parentNode.dataset.i, d = deals[i], a = b.dataset.a;
+    var b = e.target.closest('button'); if (!b) return; var i = +b.closest('.acts').dataset.i, d = deals[i], a = b.dataset.a;
+    if (a === 'more') return more(b, d.id);
     if (a === 'edit') return edit(d);
     if (a === 'del') { cur = d; $('#ask-p').textContent = '"' + d.title + '" יימחק לצמיתות ואי אפשר לשחזר אותו. כדי להוריד אותו רק זמנית, אפשר ללחוץ "הסתרה".'; return ask.showModal(); }
     b.disabled = true;
@@ -123,7 +159,7 @@
         toast('הסדר עודכן');
       }
     } catch (x) { toast(why(x), true); }
-    await load();
+    await load(); back(this, d.id, a);
   };
   $('#ask-no').onclick = function () { ask.close(); };
   $('#ask-yes').onclick = async function () {
@@ -242,9 +278,8 @@
     try { reels = must(await sb.from('reels').select('*').order('sort_order').order('created_at', { ascending: false })); } catch (e) { return toast(why(e), true); }
     $('#go-reels').hidden = false;
     $('#rl-rows').innerHTML = reels.length ? reels.map(function (d, i) {
-      return '<li class="row' + (d.is_active ? '' : ' off') + '">' + (/\/embed\/$/.test(d.video_url) ? '<div class="ph rl-th">' + MT.igFrame(d.url) + '</div>' : '<img src="' + esc(MT.img(d.image_url, '../')) + '" alt="">') + '<div><h2>' + esc(d.caption) + '</h2><p><a class="link" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer">פתיחה באינסטגרם</a></p><p class="st' + (d.is_active ? '' : ' no') + '">' + (d.is_active ? 'מוצג באתר' : 'מוסתר') + '</p></div>' +
-        '<div class="acts" data-i="' + i + '"><button data-a="edit">עריכה</button><button data-a="toggle">' + (d.is_active ? 'הסתרה' : 'הצגה') + '</button><button data-a="up" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>↑</button><button data-a="down" aria-label="הזזה למטה"' + (i < reels.length - 1 ? '' : ' disabled') + '>↓</button><button data-a="del" class="del">מחיקה</button></div></li>';
-    }).join('') : '<li class="row"><p style="grid-column:1/-1">אין סרטונים, ולכן המקטע לא מוצג באתר.</p></li>';
+      return row({ id: d.id, i: i, n: reels.length, live: d.is_active, on: d.is_active, st: d.is_active ? 'מוצג באתר' : 'מוסתר', title: d.caption, pic: /\/embed\/$/.test(d.video_url) ? '<div class="ph rl-th">' + MT.igFrame(d.url) + '</div>' : '<img src="' + esc(MT.img(d.image_url, '../')) + '" alt="">', sub: '<a href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer">פתיחה באינסטגרם</a>' });
+    }).join('') : '<li class="none">אין סרטונים, ולכן "בואו לטייל איתי" לא מוצג באתר.</li>'; subs();
   }
   async function rlSave(d) {
     var v = Object.assign({}, d); delete v.id;
@@ -252,7 +287,8 @@
   }
   async function rlDrop(l) { var p = l.map(function (u) { return String(u || '').split('/storage/v1/object/public/reels/')[1]; }).filter(Boolean); if (p.length) await sb.storage.from('reels').remove(p).catch(function () {}); }
   $('#rl-rows').onclick = async function (e) {
-    var b = e.target.closest('button'); if (!b) return; var i = +b.parentNode.dataset.i, d = reels[i], a = b.dataset.a;
+    var b = e.target.closest('button'); if (!b) return; var i = +b.closest('.acts').dataset.i, d = reels[i], a = b.dataset.a;
+    if (a === 'more') return more(b, d.id);
     if (a === 'edit') return rlOpen(d);
     if (a === 'del') { cur = Object.assign({ reel: true }, d); $('#ask-p').textContent = 'הסרטון "' + d.caption + '" יוסר מהאתר לצמיתות. באינסטגרם הוא נשאר. כדי להוריד אותו רק זמנית, אפשר ללחוץ "הסתרה".'; return ask.showModal(); }
     b.disabled = true;
@@ -264,7 +300,7 @@
         toast('הסדר עודכן');
       }
     } catch (x) { toast(why(x), true); }
-    await rlLoad();
+    await rlLoad(); back(this, d.id, a);
   };
   /* קישור נקי, בלי פרמטרים של מעקב */
   function rlUrl(t) {
@@ -275,12 +311,6 @@
   function rlOpen(d) { rl = { d: d || null }; rf.reset(); rlErr(); rlBusy(''); $('#rl-title').textContent = d ? 'עריכת סרטון' : 'סרטון חדש מאינסטגרם'; if (d) { rf.url.value = d.url; rf.caption.value = d.caption; } rlPic(); rd.showModal(); rd.scrollTop = 0; }
   function rlEnd() { rl = {}; rf.url.value = ''; rlPic(); rd.close(); }
   rf.url.addEventListener('input', function () { rlErr(); rlPic(); });
-  /* מסך נפרד. גם כפתור החזרה של הטלפון מחזיר לדילים */
-  function rlView(on) { $('#panel').classList.toggle('on-reels', on); $('#reels').hidden = !on; $('#p-title').textContent = on ? 'סרטונים מהאינסטגרם' : 'הדילים שלי'; toast(''); scrollTo(0, 0); $('#p-title').focus({ preventScroll: true }); }
-  $('#go-reels').onclick = function () { history.pushState({ reels: 1 }, ''); rlView(true); };
-  $('#reels-back').onclick = function () { history.back(); };
-  addEventListener('popstate', function () { var on = !!(history.state && history.state.reels); if (on === $('#reels').hidden) rlView(on); });
-  if (history.state && history.state.reels) history.replaceState(null, '');
   $('#reel-add').onclick = function () { rlOpen(); };
   $('#rl-no').onclick = rlEnd;
   rd.addEventListener('cancel', function (e) { e.preventDefault(); if (!rl.busy) rlEnd(); });
@@ -477,9 +507,13 @@
     var b = Number(ai.budget), s = Number(ai.spent), pc = b > 0 ? Math.min(100, s / b * 100) : 100, full = s >= b, bar = $('#ai-bar');
     $('#ai').hidden = false; bar.setAttribute('aria-valuenow', Math.round(pc)); bar.setAttribute('aria-valuetext', '$' + s.toFixed(2) + ' מתוך $' + b.toFixed(2));
     bar.className = 'ai__bar' + (full ? ' is-full' : pc >= 80 ? ' is-near' : ''); $('i', bar).style.width = pc + '%';
-    $('#ai-p').innerHTML = !ai.has_key ? 'עדיין לא מחובר. מוסיפים מפתח API בהגדרות.' : usd(s) + ' מתוך ' + usd(b) + (full ? '. הגעת לתקציב, והבינה המלאכותית נעצרה.' : pc >= 80 ? '. התקציב כמעט נגמר.' : '');
+    $('#ai-p').innerHTML = !ai.has_key ? 'עדיין לא מחובר. מוסיפים מפתח API בהגדרות.' : 'החודש: ' + usd(s) + ' מתוך ' + usd(b) + (full ? '. הגעת לתקציב, והבינה המלאכותית נעצרה.' : pc >= 80 ? '. התקציב כמעט נגמר.' : '');
     var l = ai.left == null ? null : Number(ai.left); $('.ai__fund').hidden = !ai.has_key; $('.ai__fund').classList.toggle('is-low', l !== null && l < LOW);
-    $('#ai-left').innerHTML = l === null ? 'רוצה אזהרה לפני שנגמר הכסף? כתבי את היתרה ב"הוספת כסף".' : l <= 0 ? 'נגמר הכסף ב־OpenAI.' : 'נשארו ב־OpenAI בערך ' + usd(l) + (l < LOW ? '. כדאי לטעון.' : '');
+    $('#ai-left').innerHTML = l === null ? 'רוצה אזהרה לפני שנגמר הכסף? כתבי את היתרה ב"הוספת כסף".' : l <= 0 ? 'נגמר הכסף ב־OpenAI.' : 'נשארו ב־OpenAI בערך ' + usd(l) + (l < LOW ? '. כדאי לטעון.' : ''); aiWarn(full, l);
+  }
+  function aiWarn(full, l) { /* במסך הדילים מופיע רק כשצריך לעשות משהו */
+    var w = $('#ai-warn'), t = !ai.has_key ? 'הבינה המלאכותית לא מחוברת. לחצי להוספת מפתח.' : l !== null && l <= 0 ? 'נגמר הכסף ב־OpenAI. לחצי לטעינה.' : full ? 'הגעת לתקציב החודשי של הבינה המלאכותית. לחצי להגדלה.' : l !== null && l < LOW ? 'נשארו ב־OpenAI בערך ' + usd(l) + '. לחצי לטעינה.' : '';
+    w.innerHTML = t; w.hidden = !t; w.onclick = ai.has_key ? fundOpen : $('#ai-set').onclick;
   }
   function aiLive() { if (!document.hidden && !$('#panel').hidden) aiLoad(); }
   setInterval(aiLive, 20000); document.addEventListener('visibilitychange', aiLive);

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="he" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>חדר הבקרה | Meital'is Travel</title>
 <meta name="robots" content="noindex, nofollow"><meta name="referrer" content="same-origin">
 <link rel="icon" href="../img/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../img/icon-180.png">
@@ -36,22 +36,33 @@
   </section>
 
   <section id="panel" hidden>
-    <header class="bar"><h1 id="p-title" tabindex="-1">הדילים שלי</h1><div><a class="link" href="../" target="_blank">צפייה באתר</a><button class="link" id="chpass" type="button">שינוי סיסמה</button><button class="link" id="logout" type="button">יציאה</button></div></header>
-    <p id="toast" class="toast" role="status"></p>
-    <div class="adds"><button class="btn" id="add" type="button">+ דיל חדש</button><button class="btn btn--ghost" id="fly" type="button">יצירת פלייר</button><button class="btn btn--ghost" id="go-reels" type="button" hidden>סרטונים מאינסטגרם</button></div>
-    <div class="ai" id="ai" hidden>
-      <div class="ai__top"><b id="ai-t">בינה מלאכותית: שימוש החודש</b><button class="link" id="ai-set" type="button">הגדרות ותקציב</button></div>
-      <div class="ai__bar" id="ai-bar" role="progressbar" aria-labelledby="ai-t" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-      <p id="ai-p"></p>
-      <div class="ai__fund"><p id="ai-left"></p><button class="btn btn--ghost" id="ai-add" type="button">הוספת כסף</button></div>
-    </div>
-    <ul id="rows" class="rows"></ul>
+    <header class="bar"><img src="../img/icon.svg" alt="" width="40" height="40"><b lang="en" dir="ltr">Meital'is Travel</b><a class="bar__site" href="../" target="_blank">לאתר <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-9 9M17 14v5H5V7h5"/></svg></a></header>
+    <nav class="tabs" aria-label="חדר הבקרה">
+      <button type="button" id="go-deals" data-v="" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5V4h8.5L21 13.5 13.5 21z"/><circle cx="7.8" cy="8.8" r="1.3"/></svg><span>דילים</span></button>
+      <button type="button" id="go-reels" data-v="reels" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M10 8.7v6.6l5.4-3.3z"/></svg><span>סרטונים</span></button>
+      <button type="button" id="go-set" data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>הגדרות</span></button>
+    </nav>
+    <div class="head2"><h1 id="p-title" tabindex="-1">הדילים שלי</h1><p id="p-sub"></p></div>
+    <section id="deals" aria-labelledby="p-title">
+      <button class="warn" id="ai-warn" type="button" hidden></button>
+      <div class="adds"><button class="btn" id="add" type="button">+ דיל חדש</button><button class="btn btn--ghost" id="fly" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M8.5 16.5h7M8.5 13l2.4-3 2 2.2 1.2-1.4 1.6 2.2"/></svg>פלייר חדש</button></div>
+      <ul id="rows" class="rows"></ul>
+    </section>
     <section id="reels" aria-labelledby="p-title" hidden>
-      <button class="link" id="reels-back" type="button">→ חזרה לדילים</button>
-      <p>מופיעים באתר תחת "בואו לטייל איתי". הראשון ברשימה מופיע ראשון.</p>
-      <button class="btn" id="reel-add" type="button">+ סרטון מאינסטגרם</button>
+      <div class="adds"><button class="btn" id="reel-add" type="button">+ סרטון מאינסטגרם</button></div>
       <ul id="rl-rows" class="rows"></ul>
     </section>
+    <section id="set" aria-labelledby="p-title" hidden>
+      <div class="ai" id="ai" hidden>
+        <h2 id="ai-t">בינה מלאכותית</h2>
+        <p id="ai-p"></p>
+        <div class="ai__bar" id="ai-bar" role="progressbar" aria-labelledby="ai-t" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <div class="ai__fund"><p id="ai-left"></p></div>
+        <div class="ai__acts"><button class="btn btn--ghost" id="ai-add" type="button">הוספת כסף</button><button class="btn btn--ghost" id="ai-set" type="button">תקציב ומפתח</button></div>
+      </div>
+      <div class="list"><button type="button" id="reload">רענון חדר הבקרה</button><button type="button" id="a11y">נגישות</button><button type="button" id="chpass">שינוי סיסמה</button><button type="button" id="logout" class="out">יציאה</button></div>
+    </section>
+    <p id="toast" class="toast" role="status"></p>
   </section>
 </main>
 
