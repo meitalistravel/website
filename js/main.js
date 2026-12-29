@@ -68,8 +68,13 @@
   addEventListener('resize', function () { $$('.strip').forEach(arrows); });
 
   /* ---- סרטונים: מה שבחדר הבקרה מחליף את מה שכתוב בדף. אם אין חיבור, נשאר מה שבדף ---- */
-  MT.reels().then(function (l) {
+  MT.reels().then(async function (l) {
     var s = $('.strip--reels'); if (!l) return;
+    /* נוסף מקישור: אם כבר הוכן לו קטע קצר (video/reels) מציגים אותו, ואם לא, את הנגן של אינסטגרם */
+    await Promise.all(l.map(async function (d) {
+      if (!/\/embed\/$/.test(d.video_url)) return; var c = d.video_url.split('/')[4], v = 'video/reels/' + c + '.mp4';
+      var r = await fetch(v, { method: 'HEAD' }).catch(function () {}); if (r && r.ok) { d.video_url = v; d.image_url = 'img/reels/' + c + '.webp'; }
+    }));
     var now = $$('.reel', s).map(function (a) { return [a.href, $('.reel__cap', a).firstChild.nodeValue, $('video', a).getAttribute('src')].join('|'); }).join();
     if (l.map(function (d) { return [d.url, d.caption, d.video_url].join('|'); }).join() === now) return;
     s.closest('.reels').hidden = !l.length;
